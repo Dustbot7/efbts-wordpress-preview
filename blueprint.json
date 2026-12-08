@@ -18,40 +18,35 @@
     {
       "step": "installPlugin",
       "pluginData": {
-        "resource": "git:directory",
-        "url": "https://github.com/Dustbot7/efbts-wordpress-preview",
-        "ref": "main",
-        "refType": "branch",
-        "path": "wp-content/plugins/efbts-core"
-      },
-      "options": {
-        "activate": true,
-        "targetFolderName": "efbts-core"
-      }
-    },
-    {
-      "step": "installTheme",
-      "themeData": {
-        "resource": "git:directory",
-        "url": "https://github.com/Dustbot7/efbts-wordpress-preview",
-        "ref": "main",
-        "refType": "branch",
-        "path": "wp-content/themes/efbts"
+        "resource": "url",
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/efbts-core.zip"
       },
       "options": {
         "activate": true
       }
     },
     {
-      "step": "writeFiles",
-      "writeToPath": "/wordpress/efbts-seed",
-      "filesTree": {
-        "resource": "git:directory",
-        "url": "https://github.com/Dustbot7/efbts-wordpress-preview",
-        "ref": "main",
-        "refType": "branch",
-        "path": "seed"
+      "step": "installTheme",
+      "themeData": {
+        "resource": "url",
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/efbts.zip"
+      },
+      "options": {
+        "activate": true
       }
+    },
+    {
+      "step": "unzip",
+      "zipFile": {
+        "resource": "url",
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/seed.zip"
+      },
+      "extractToPath": "/wordpress/efbts-seed-tmp"
+    },
+    {
+      "step": "mv",
+      "fromPath": "/wordpress/efbts-seed-tmp/seed",
+      "toPath": "/wordpress/efbts-seed"
     },
     {
       "step": "setSiteOptions",
