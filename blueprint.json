@@ -44,11 +44,6 @@
       "extractToPath": "/wordpress"
     },
     {
-      "step": "mv",
-      "fromPath": "/wordpress/efbts-seed-tmp/seed",
-      "toPath": "/wordpress/efbts-seed"
-    },
-    {
       "step": "setSiteOptions",
       "options": {
         "blogname": "Edmonton Firefighters Burn Treatment Society",
@@ -57,7 +52,7 @@
     },
     {
       "step": "runPHP",
-      "code": "<?php require_once '/wordpress/wp-load.php'; require '/wordpress/efbts-seed/seed.php'; flush_rewrite_rules(); echo 'EFBTS seeded';"
+      "code": "<?php require_once '/wordpress/wp-load.php'; require '/wordpress/seed/seed.php'; flush_rewrite_rules(); echo 'EFBTS seeded';"
     }
   ]
 }
