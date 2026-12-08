@@ -41,7 +41,7 @@
         "resource": "url",
         "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/seed.zip"
       },
-      "extractToPath": "/wordpress/efbts-seed-tmp"
+      "extractToPath": "/wordpress"
     },
     {
       "step": "mv",
