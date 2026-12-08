@@ -1,0 +1,68 @@
+{
+  "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+  "meta": {
+    "title": "EFBTS WordPress preview",
+    "description": "Edmonton Firefighters Burn Treatment Society site: custom efbts theme, efbts-core plugin (events, sponsors, stats, timeline, gala ranking ballot), content from efbts.ca.",
+    "author": "EFBTS WordPress mirror"
+  },
+  "landingPage": "/",
+  "preferredVersions": {
+    "php": "8.3",
+    "wp": "latest"
+  },
+  "features": {
+    "networking": true
+  },
+  "login": true,
+  "steps": [
+    {
+      "step": "installPlugin",
+      "pluginData": {
+        "resource": "git:directory",
+        "url": "https://github.com/Dustbot7/efbts-wordpress-preview",
+        "ref": "main",
+        "refType": "branch",
+        "path": "wp-content/plugins/efbts-core"
+      },
+      "options": {
+        "activate": true,
+        "targetFolderName": "efbts-core"
+      }
+    },
+    {
+      "step": "installTheme",
+      "themeData": {
+        "resource": "git:directory",
+        "url": "https://github.com/Dustbot7/efbts-wordpress-preview",
+        "ref": "main",
+        "refType": "branch",
+        "path": "wp-content/themes/efbts"
+      },
+      "options": {
+        "activate": true
+      }
+    },
+    {
+      "step": "writeFiles",
+      "writeToPath": "/wordpress/efbts-seed",
+      "filesTree": {
+        "resource": "git:directory",
+        "url": "https://github.com/Dustbot7/efbts-wordpress-preview",
+        "ref": "main",
+        "refType": "branch",
+        "path": "seed"
+      }
+    },
+    {
+      "step": "setSiteOptions",
+      "options": {
+        "blogname": "Edmonton Firefighters Burn Treatment Society",
+        "permalink_structure": "/%postname%/"
+      }
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php require_once '/wordpress/wp-load.php'; require '/wordpress/efbts-seed/seed.php'; flush_rewrite_rules(); echo 'EFBTS seeded';"
+    }
+  ]
+}
