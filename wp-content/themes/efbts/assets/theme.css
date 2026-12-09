@@ -161,5 +161,6 @@ p.is-style-card { background: var(--wp--preset--color--card); border: 1px solid 
 .efbts-hero .is-style-lede { max-width: 620px; }
 .efbts-page-content > .alignfull:last-child { margin-bottom: 0; }
 .efbts-page-content > * + .alignfull, .efbts-page-content > .alignfull + * { margin-block-start: 0; }
-.efbts-measure, .is-style-lede.efbts-measure { margin-left: 0 !important; }
+/* Reading-width paragraphs (.efbts-measure) share the left edge of the 1180px content column instead of the viewport padding. */
+.efbts-measure, .is-style-lede.efbts-measure { margin-left: max(0px, calc((100% - 1180px) / 2)) !important; margin-right: auto !important; }
 .efbts-footer__cta .wp-block-button__link { font-size: 1.1rem; padding: .9rem 2rem; }
