@@ -19,7 +19,7 @@
       "step": "installPlugin",
       "pluginData": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/efbts-core.zip?v=1.1.0"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/efbts-core.zip?v=1.1.1"
       },
       "options": {
         "activate": true
@@ -29,7 +29,7 @@
       "step": "installTheme",
       "themeData": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/efbts.zip?v=1.1.0"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/efbts.zip?v=1.1.1"
       },
       "options": {
         "activate": true
@@ -39,7 +39,7 @@
       "step": "unzip",
       "zipFile": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/seed.zip?v=1.1.0"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/seed.zip?v=1.1.1"
       },
       "extractToPath": "/wordpress"
     },

@@ -63,15 +63,9 @@ function efbts_members_register_types() {
 		'rewrite'            => false,
 		'query_var'          => false,
 		'supports'           => array( 'title' ),
+		'capability_type'    => array( 'efbts_document', 'efbts_documents' ),
 		'map_meta_cap'       => true,
-		'capabilities'       => array(
-			'edit_post' => 'manage_options', 'read_post' => 'manage_options', 'delete_post' => 'manage_options',
-			'edit_posts' => 'manage_options', 'edit_others_posts' => 'manage_options', 'publish_posts' => 'manage_options',
-			'read_private_posts' => 'manage_options', 'delete_posts' => 'manage_options', 'delete_private_posts' => 'manage_options',
-			'delete_published_posts' => 'manage_options', 'delete_others_posts' => 'manage_options',
-			'edit_private_posts' => 'manage_options', 'edit_published_posts' => 'manage_options',
-			'create_posts' => 'do_not_allow', // documents are added from the website Members page
-		),
+		'capabilities'       => array( 'create_posts' => 'do_not_allow' ), // documents are added from the website Members page
 	) );
 	register_taxonomy( 'efbts_doc_cat', 'efbts_document', array(
 		'labels'            => array( 'name' => 'Document categories', 'singular_name' => 'Category', 'menu_name' => 'Categories' ),
@@ -100,7 +94,12 @@ function efbts_members_install() {
 		foreach ( $caps as $c => $g ) { $role->add_cap( $c, $g ); }
 	}
 	$admin = get_role( 'administrator' );
-	if ( $admin && ! $admin->has_cap( EFBTS_MEMBERS_CAP ) ) $admin->add_cap( EFBTS_MEMBERS_CAP );
+	if ( $admin ) {
+		// Do NOT map these to manage_options: custom post type meta caps must have their own names.
+		foreach ( array( EFBTS_MEMBERS_CAP, 'edit_efbts_documents', 'edit_others_efbts_documents', 'publish_efbts_documents', 'read_private_efbts_documents', 'delete_efbts_documents', 'delete_private_efbts_documents', 'delete_published_efbts_documents', 'delete_others_efbts_documents', 'edit_private_efbts_documents', 'edit_published_efbts_documents' ) as $c ) {
+			if ( ! $admin->has_cap( $c ) ) $admin->add_cap( $c );
+		}
+	}
 	foreach ( efbts_members_default_categories() as $name ) {
 		if ( ! term_exists( $name, 'efbts_doc_cat' ) ) wp_insert_term( $name, 'efbts_doc_cat' );
 	}
