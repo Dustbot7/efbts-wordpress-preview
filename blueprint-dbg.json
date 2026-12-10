@@ -1,0 +1,63 @@
+{
+  "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+  "meta": {
+    "title": "EFBTS WordPress preview",
+    "description": "Edmonton Firefighters Burn Treatment Society site: custom efbts theme, efbts-core plugin (events, sponsors, stats, timeline, gala ranking ballot), content from efbts.ca.",
+    "author": "EFBTS WordPress mirror"
+  },
+  "landingPage": "/",
+  "preferredVersions": {
+    "php": "8.3",
+    "wp": "latest"
+  },
+  "features": {
+    "networking": true
+  },
+  "login": true,
+  "steps": [
+    {
+      "step": "installPlugin",
+      "pluginData": {
+        "resource": "url",
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/mt-1796935913/dist/efbts-core.zip"
+      },
+      "options": {
+        "activate": true
+      }
+    },
+    {
+      "step": "installTheme",
+      "themeData": {
+        "resource": "url",
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/mt-1796935913/dist/efbts.zip"
+      },
+      "options": {
+        "activate": true
+      }
+    },
+    {
+      "step": "unzip",
+      "zipFile": {
+        "resource": "url",
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/mt-1796935913/dist/seed.zip"
+      },
+      "extractToPath": "/wordpress"
+    },
+    {
+      "step": "setSiteOptions",
+      "options": {
+        "blogname": "Edmonton Firefighters Burn Treatment Society",
+        "permalink_structure": "/%postname%/"
+      }
+    },
+    {
+      "step": "runPHP",
+      "code": "<?php require_once '/wordpress/wp-load.php'; require '/wordpress/seed/seed.php'; require '/wordpress/seed/demo-members.php'; flush_rewrite_rules(); echo 'EFBTS seeded';"
+    },
+    {
+      "step": "writeFile",
+      "path": "/wordpress/dbg.php",
+      "data": "<?php require '/wordpress/wp-load.php'; header('Content-Type: text/plain'); echo 'dir='.efbts_members_dir().\"\\n\"; foreach (@scandir(efbts_members_dir()) ?: array() as $f) echo ' file '.$f.\"\\n\"; foreach (get_posts(array('post_type'=>'efbts_document','post_status'=>'any','numberposts'=>-1)) as $p) { $s=get_post_meta($p->ID,'_efbts_file',true); echo $p->ID.' '.$p->post_title.' file='.$s.' exists='.var_export(file_exists(efbts_members_file_path($s)),true).\"\\n\"; } echo 'wp-content ls: '.implode(',',array_slice(scandir('/wordpress/wp-content'),0,20)).\"\\n\"; echo 'root ls: '.implode(',',scandir('/')).\"\\n\";"
+    }
+  ]
+}
