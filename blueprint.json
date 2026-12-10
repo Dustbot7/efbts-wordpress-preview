@@ -19,7 +19,7 @@
       "step": "installPlugin",
       "pluginData": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/efbts-core.zip"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/efbts-core.zip?v=1.1.0"
       },
       "options": {
         "activate": true
@@ -29,7 +29,7 @@
       "step": "installTheme",
       "themeData": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/efbts.zip"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/efbts.zip?v=1.1.0"
       },
       "options": {
         "activate": true
@@ -39,7 +39,7 @@
       "step": "unzip",
       "zipFile": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/seed.zip"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/seed.zip?v=1.1.0"
       },
       "extractToPath": "/wordpress"
     },
@@ -52,7 +52,7 @@
     },
     {
       "step": "runPHP",
-      "code": "<?php require_once '/wordpress/wp-load.php'; require '/wordpress/seed/seed.php'; flush_rewrite_rules(); echo 'EFBTS seeded';"
+      "code": "<?php require_once '/wordpress/wp-load.php'; require '/wordpress/seed/seed.php'; require '/wordpress/seed/demo-members.php'; flush_rewrite_rules(); echo 'EFBTS seeded';"
     }
   ]
 }

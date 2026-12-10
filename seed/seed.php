@@ -24,6 +24,7 @@ if ( ! function_exists( 'efbts_register_post_types' ) ) {
 efbts_register_post_types();
 efbts_grant_caps();
 efbts_ballot_install_tables();
+if ( function_exists( 'efbts_members_install' ) ) { efbts_members_install(); }
 
 update_option( 'blogname', 'Edmonton Firefighters Burn Treatment Society' );
 update_option( 'blogdescription', 'Volunteer firefighters supporting burn treatment, research and recovery since 1977' );
@@ -136,6 +137,7 @@ $pages = array(
 	'contact'   => array( 'Contact', 'contact.html', 8 ),
 	'privacy'   => array( 'Privacy', 'privacy.html', 9 ),
 	'terms'     => array( 'Terms', 'terms.html', 10 ),
+	'members'   => array( 'Members', 'members.html', 11 ),
 );
 $page_ids = array();
 foreach ( $pages as $slug => $p ) {

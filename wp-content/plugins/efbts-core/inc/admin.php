@@ -151,6 +151,10 @@ add_action( 'wp_dashboard_setup', function () {
 		echo '<li>Change page words (Home, About, Camp…): ' . $l( 'edit.php?post_type=page', 'Pages' ) . ' → click the page → click the text and type → Save.</li>';
 		echo '<li>Numbers on the home page: ' . $l( 'edit.php?post_type=efbts_stat', 'Key stats' ) . '. History: ' . $l( 'edit.php?post_type=efbts_timeline', 'History timeline' ) . '.</li>';
 		echo '<li>Donate buttons used on many pages: ' . $l( 'edit.php?post_type=wp_block', 'Patterns' ) . ' → "Donate call to action".</li>';
+		echo '<li>Change the Facebook or Instagram icon links: ' . $l( 'options-general.php?page=efbts-social', 'Settings → EFBTS social links' ) . '.</li>';
+		if ( current_user_can( 'manage_options' ) ) {
+			echo '<li>Add a team member who can upload documents: ' . $l( 'admin.php?page=efbts-members', 'Members' ) . ' → Add a member. They sign in at the website’s <a href="' . esc_url( efbts_members_url() ) . '">Members page</a>.</li>';
+		}
 		echo '</ul>';
 	} );
 } );

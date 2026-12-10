@@ -16,7 +16,9 @@
 		'efbts/stats': 'Big numbers. Change them under Key stats in the dashboard menu.',
 		'efbts/timeline': 'History timeline. Change entries under History timeline in the dashboard menu.',
 		'efbts/gala-ballot': 'The gala ranking ballot. Change participants under Gala ballot in the dashboard menu.',
-		'efbts/contact-form': 'Contact form. Messages arrive under Messages in the dashboard menu.'
+		'efbts/contact-form': 'Contact form. Messages arrive under Messages in the dashboard menu.',
+		'efbts/social-links': 'Facebook and Instagram icons. Change the addresses under Settings → EFBTS social links.',
+		'efbts/members-area': 'Members sign-in and document library. Add members under Members in the dashboard menu. Use this on the Members page only.'
 	};
 
 	Object.keys( help ).forEach( function ( name ) {

@@ -19,6 +19,8 @@ add_action( 'init', function () {
 		'timeline'        => array( 'title' => 'History timeline', 'render' => 'efbts_block_timeline', 'attributes' => array() ),
 		'gala-ballot'     => array( 'title' => 'Gala ranking ballot', 'render' => 'efbts_render_ballot', 'attributes' => array() ),
 		'contact-form'    => array( 'title' => 'Contact form', 'render' => 'efbts_block_contact_form', 'attributes' => array() ),
+		'social-links'    => array( 'title' => 'Social media icons', 'render' => 'efbts_block_social_links', 'attributes' => array() ),
+		'members-area'    => array( 'title' => 'Members area (login and documents)', 'render' => 'efbts_block_members_area', 'attributes' => array() ),
 	);
 	foreach ( $blocks as $slug => $b ) {
 		register_block_type( 'efbts/' . $slug, array(
