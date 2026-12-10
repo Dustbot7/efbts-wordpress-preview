@@ -19,7 +19,7 @@
       "step": "installPlugin",
       "pluginData": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/mt-1796935302/dist/efbts-core.zip"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/mt-1796935332/dist/efbts-core.zip"
       },
       "options": {
         "activate": true
@@ -29,7 +29,7 @@
       "step": "installTheme",
       "themeData": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/mt-1796935302/dist/efbts.zip"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/mt-1796935332/dist/efbts.zip"
       },
       "options": {
         "activate": true
@@ -39,7 +39,7 @@
       "step": "unzip",
       "zipFile": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/mt-1796935302/dist/seed.zip"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/mt-1796935332/dist/seed.zip"
       },
       "extractToPath": "/wordpress"
     },
@@ -55,13 +55,9 @@
       "code": "<?php require_once '/wordpress/wp-load.php'; require '/wordpress/seed/seed.php'; require '/wordpress/seed/demo-members.php'; flush_rewrite_rules(); echo 'EFBTS seeded';"
     },
     {
-      "step": "runPHP",
-      "code": "<?php foreach (array('/efbts-private','/tmp/efp','/internal/shared/efp','/wordpress/../efp2') as $d) { @mkdir($d,0777,true); file_put_contents($d.'/probe.txt','x'); } echo 'ok';"
-    },
-    {
       "step": "writeFile",
       "path": "/wordpress/dbg.php",
-      "data": "<?php header('Content-Type: text/plain'); foreach (array('/efbts-private','/tmp/efp','/internal/shared/efp','/efp2') as $d) { echo $d.': '.(file_exists($d.'/probe.txt')?'present':'MISSING').' writable_parent='.(is_writable(dirname($d))?'y':'n').\"\\n\"; } echo 'pid '.getmypid().\"\\n\"; echo 'ABSPATH-ish '.dirname(__FILE__).\"\\n\";"
+      "data": "<?php require '/wordpress/wp-load.php'; header('Content-Type: text/plain'); echo 'dir='.efbts_members_dir().\"\\n\"; foreach (scandir(efbts_members_dir()) as $f) echo ' file '.$f.\"\\n\"; foreach (get_posts(array('post_type'=>'efbts_document','post_status'=>'any','numberposts'=>-1)) as $p) { $s=get_post_meta($p->ID,'_efbts_file',true); echo $p->ID.' '.$p->post_title.' status='.$p->post_status.' file='.$s.' exists='.var_export(file_exists(efbts_members_file_path($s)),true).' readable='.var_export(is_readable(efbts_members_file_path($s)),true).\"\\n\"; }"
     }
   ]
 }
