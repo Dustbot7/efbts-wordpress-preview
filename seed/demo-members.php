@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit( "Load WordPress first.\n" ); }
 if ( ! function_exists( 'efbts_members_install' ) ) { return; }
 efbts_members_install();
 update_option( 'efbts_demo_mode', 1 );
+update_option( 'efbts_members_storage', 'db' ); // Playground cannot keep a private folder between requests
 
 $email = 'demo.member@efbts.ca';
 $uid   = email_exists( $email );

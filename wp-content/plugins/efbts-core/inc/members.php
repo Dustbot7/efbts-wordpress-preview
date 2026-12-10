@@ -115,6 +115,15 @@ function efbts_members_url() {
  * ------------------------------------------------------------------------------------------- */
 
 /**
+ * 'files' (default, real hosting): documents live in the protected folder below.
+ * 'db' is used ONLY by the throwaway WordPress Playground preview (set by seed/demo-members.php), because a
+ * Playground sandbox cannot keep a private folder between requests. Never enable it on a real site.
+ */
+function efbts_members_storage_mode() {
+	return 'db' === get_option( 'efbts_members_storage', 'files' ) ? 'db' : 'files';
+}
+
+/**
  * Folder where documents live. Order of preference:
  *   1. define( 'EFBTS_MEMBERS_DIR', '/path/outside/web/root' ) in wp-config.php
  *   2. a folder next to the WordPress folder (outside the web root on most hosts)
@@ -272,11 +281,16 @@ function efbts_members_add_document( $args ) {
 	if ( $size <= 0 ) return new WP_Error( 'empty', 'That file is empty.' );
 	if ( $size > efbts_members_max_bytes() ) return new WP_Error( 'size', 'That file is too large. The limit is ' . size_format( efbts_members_max_bytes() ) . '.' );
 
-	$stored = bin2hex( random_bytes( 16 ) ) . '.dat'; // never a real extension: cannot be executed even by accident
-	$dest   = efbts_members_file_path( $stored );
-	$ok = ! empty( $args['is_upload'] ) ? move_uploaded_file( $tmp, $dest ) : copy( $tmp, $dest );
-	if ( ! $ok ) return new WP_Error( 'move', 'The file could not be saved on the server.' );
-	@chmod( $dest, 0640 );
+	$blob = null; $stored = ''; $dest = '';
+	if ( 'db' === efbts_members_storage_mode() ) {
+		$blob = base64_encode( (string) file_get_contents( $tmp ) ); // Playground preview only
+	} else {
+		$stored = bin2hex( random_bytes( 16 ) ) . '.dat'; // never a real extension: cannot be executed even by accident
+		$dest   = efbts_members_file_path( $stored );
+		$ok = ! empty( $args['is_upload'] ) ? move_uploaded_file( $tmp, $dest ) : copy( $tmp, $dest );
+		if ( ! $ok ) return new WP_Error( 'move', 'The file could not be saved on the server.' );
+		@chmod( $dest, 0640 );
+	}
 
 	$title = sanitize_text_field( wp_unslash( $args['title'] ?? '' ) );
 	if ( '' === $title ) $title = pathinfo( $name, PATHINFO_FILENAME );
@@ -288,8 +302,8 @@ function efbts_members_add_document( $args ) {
 		'post_excerpt' => $name, // searchable
 		'post_author'  => (int) ( $args['author'] ?? get_current_user_id() ),
 	), true );
-	if ( is_wp_error( $id ) ) { @unlink( $dest ); return $id; }
-	update_post_meta( $id, '_efbts_file', $stored );
+	if ( is_wp_error( $id ) ) { if ( $dest ) @unlink( $dest ); return $id; }
+	if ( null !== $blob ) update_post_meta( $id, '_efbts_blob', wp_slash( $blob ) ); else update_post_meta( $id, '_efbts_file', $stored );
 	update_post_meta( $id, '_efbts_name', $name );
 	update_post_meta( $id, '_efbts_ext', $ext );
 	update_post_meta( $id, '_efbts_size', $size );
@@ -380,7 +394,9 @@ add_action( 'init', function () {
 	if ( ! $p || 'efbts_document' !== $p->post_type || 'publish' !== $p->post_status ) wp_die( 'That document was not found.', 'Not found', array( 'response' => 404 ) );
 	$stored = get_post_meta( $id, '_efbts_file', true );
 	$path   = $stored ? efbts_members_file_path( $stored ) : '';
-	if ( ! $path || ! is_readable( $path ) ) wp_die( 'That file is no longer available.', 'Not found', array( 'response' => 404 ) );
+	$blob   = $stored ? '' : (string) get_post_meta( $id, '_efbts_blob', true ); // Playground preview storage
+	if ( ! $blob && ( ! $path || ! is_readable( $path ) ) ) wp_die( 'That file is no longer available.', 'Not found', array( 'response' => 404 ) );
+	$data = $blob ? base64_decode( $blob ) : null;
 	$name  = get_post_meta( $id, '_efbts_name', true ) ?: 'document';
 	$ext   = get_post_meta( $id, '_efbts_ext', true );
 	$types = efbts_members_allowed_types();
@@ -389,11 +405,11 @@ add_action( 'init', function () {
 	nocache_headers();
 	header( 'Content-Type: ' . $mime );
 	header( 'Content-Disposition: attachment; filename="' . str_replace( array( '"', '\\' ), '', $name ) . '"; filename*=UTF-8\'\'' . rawurlencode( $name ) );
-	header( 'Content-Length: ' . filesize( $path ) );
+	header( 'Content-Length: ' . ( null !== $data ? strlen( $data ) : filesize( $path ) ) );
 	header( 'X-Content-Type-Options: nosniff' );
 	header( 'Cache-Control: private, no-store, max-age=0' );
 	header( 'X-Robots-Tag: noindex, nofollow' );
-	readfile( $path );
+	if ( null !== $data ) echo $data; else readfile( $path );
 	exit;
 }, 5 );
 
@@ -642,8 +658,12 @@ function efbts_members_admin_page() {
 	</form>
 
 	<h2>Where files are stored</h2>
+	<?php if ( 'db' === efbts_members_storage_mode() ) : ?>
+		<div class="notice notice-info inline"><p><strong>Preview demo storage:</strong> in this throwaway preview, uploaded files are kept inside the preview's database and are never available as web addresses. A real site stores them in a protected folder (shown here when it is not a preview).</p></div>
+	<?php else : ?>
 	<p><code><?php echo esc_html( efbts_members_dir() ); ?></code></p>
-	<?php if ( $inside ) : ?>
+	<?php endif; ?>
+	<?php if ( 'db' === efbts_members_storage_mode() ) : elseif ( $inside ) : ?>
 		<div class="notice notice-warning inline"><p><strong>This folder is inside the website folder.</strong> Apache and LiteSpeed hosts are protected by the <code>.htaccess</code> file placed in it. <strong>nginx hosts need this rule</strong> in the site config: <code>location ^~ /wp-content/efbts-private/ { deny all; return 404; }</code>. Better still, store files outside the website folder by adding <code>define( 'EFBTS_MEMBERS_DIR', '/home/youraccount/efbts-private' );</code> to <code>wp-config.php</code>.</p></div>
 	<?php else : ?>
 		<div class="notice notice-success inline"><p>This folder is <strong>outside the website folder</strong>, so files cannot be reached by a web address at all. They are only sent after the sign-in check.</p></div>
@@ -659,6 +679,7 @@ add_filter( 'manage_efbts_document_posts_columns', function ( $c ) {
 add_action( 'manage_efbts_document_posts_custom_column', function ( $col, $id ) {
 	if ( 'efbts_file' === $col ) {
 		echo esc_html( get_post_meta( $id, '_efbts_name', true ) . ' (' . size_format( (int) get_post_meta( $id, '_efbts_size', true ) ) . ')' );
-		echo '<br><small class="efbts-stored" style="color:#777">stored as ' . esc_html( get_post_meta( $id, '_efbts_file', true ) ) . '</small>'; // for server troubleshooting (admins only)
+		$st = get_post_meta( $id, '_efbts_file', true );
+		echo '<br><small class="efbts-stored" style="color:#777">' . ( $st ? 'stored as ' . esc_html( $st ) : 'stored in the preview database' ) . '</small>'; // for server troubleshooting (admins only)
 	}
 }, 10, 2 );
