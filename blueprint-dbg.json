@@ -19,7 +19,7 @@
       "step": "installPlugin",
       "pluginData": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/efbts-core.zip?v=1796935148"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/efbts-core.zip?v=1796935265"
       },
       "options": {
         "activate": true
@@ -29,7 +29,7 @@
       "step": "installTheme",
       "themeData": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/efbts.zip?v=1796935148"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/efbts.zip?v=1796935265"
       },
       "options": {
         "activate": true
@@ -39,7 +39,7 @@
       "step": "unzip",
       "zipFile": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/seed.zip?v=1796935148"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/members-test/dist/seed.zip?v=1796935265"
       },
       "extractToPath": "/wordpress"
     },
@@ -55,9 +55,13 @@
       "code": "<?php require_once '/wordpress/wp-load.php'; require '/wordpress/seed/seed.php'; require '/wordpress/seed/demo-members.php'; flush_rewrite_rules(); echo 'EFBTS seeded';"
     },
     {
+      "step": "runPHP",
+      "code": "<?php foreach (array('/efbts-private','/tmp/efp','/internal/shared/efp','/wordpress/../efp2') as $d) { @mkdir($d,0777,true); file_put_contents($d.'/probe.txt','x'); } echo 'ok';"
+    },
+    {
       "step": "writeFile",
       "path": "/wordpress/dbg.php",
-      "data": "<?php require '/wordpress/wp-load.php'; header('Content-Type: text/plain'); wp_set_current_user(1); global $post_type_meta_caps; $u=wp_get_current_user(); echo 'roles: '.implode(',',$u->roles).\"\\n\"; echo 'manage_options: '.var_export(current_user_can('manage_options'),true).\"\\n\"; echo 'map: '.json_encode(map_meta_cap('manage_options',1)).\"\\n\"; echo 'meta_caps: '.json_encode($post_type_meta_caps).\"\\n\"; $r=get_role('administrator'); echo 'admin has manage_options: '.var_export(!empty($r->capabilities['manage_options']),true).\"\\n\"; echo 'user caps: '.var_export($u->allcaps['manage_options']??null,true).\"\\n\";"
+      "data": "<?php header('Content-Type: text/plain'); foreach (array('/efbts-private','/tmp/efp','/internal/shared/efp','/efp2') as $d) { echo $d.': '.(file_exists($d.'/probe.txt')?'present':'MISSING').' writable_parent='.(is_writable(dirname($d))?'y':'n').\"\\n\"; } echo 'pid '.getmypid().\"\\n\"; echo 'ABSPATH-ish '.dirname(__FILE__).\"\\n\";"
     }
   ]
 }
