@@ -127,7 +127,7 @@ function efbts_members_dir() {
 		$c = rtrim( EFBTS_MEMBERS_DIR, '/\\' );
 	} else {
 		$parent = dirname( untrailingslashit( ABSPATH ) );
-		$cand   = $parent . '/efbts-private';
+		$cand   = rtrim( $parent, '/\\' ) . '/efbts-private';
 		if ( ( is_dir( $cand ) && is_writable( $cand ) ) || ( ! is_dir( $cand ) && is_dir( $parent ) && is_writable( $parent ) ) ) {
 			$c = $cand;
 		} else {
