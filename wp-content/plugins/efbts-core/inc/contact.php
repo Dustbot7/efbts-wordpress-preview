@@ -1,67 +1,98 @@
 <?php
+/**
+ * Contact form block. Each message is saved under "Messages" (administrators only) and emailed with wp_mail()
+ * to the desk chosen in Topic. Only @efbts.ca desks can receive mail from the form (so it can't be used to spam others).
+ */
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Contact form block. Each message is saved under Messages in wp-admin and
- * emailed to the address in Settings → EFBTS contact (default info@efbts.ca).
- */
-function efbts_block_contact_form( $attrs ) {
-	$status = isset( $_GET['efbts_contact'] ) ? sanitize_key( $_GET['efbts_contact'] ) : '';
-	ob_start();
-	if ( 'sent' === $status ) {
-		echo '<p class="efbts-notice efbts-notice--ok" role="status">Thank you. Your message was sent. We will reply as soon as a volunteer can.</p>';
-	} elseif ( 'error' === $status ) {
-		echo '<p class="efbts-notice efbts-notice--err" role="alert">Sorry, something was missing. Please add your name, a valid email and a message.</p>';
-	}
-	?>
-	<form class="efbts-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-		<input type="hidden" name="action" value="efbts_contact">
-		<?php wp_nonce_field( 'efbts_contact', 'efbts_contact_nonce' ); ?>
-		<input type="hidden" name="efbts_return" value="<?php echo esc_url( get_permalink() ); ?>">
-		<p class="efbts-form__hp" aria-hidden="true"><label>Leave this empty <input type="text" name="efbts_website" tabindex="-1" autocomplete="off"></label></p>
-		<p><label for="efbts-name">Your name</label><input id="efbts-name" type="text" name="efbts_name" required autocomplete="name"></p>
-		<p><label for="efbts-email">Email</label><input id="efbts-email" type="email" name="efbts_email" required autocomplete="email"></p>
-		<p><label for="efbts-topic">What is it about?</label>
-			<select id="efbts-topic" name="efbts_topic">
-				<option>General question</option><option>Events</option><option>Burn camp</option><option>Calendar</option><option>Fundraising or sponsorship</option><option>Media</option>
-			</select></p>
-		<p><label for="efbts-msg">Message</label><textarea id="efbts-msg" name="efbts_message" rows="6" required></textarea></p>
-		<p><button type="submit" class="efbts-btn efbts-btn--navy">Send message</button></p>
-	</form>
-	<?php
-	return ob_get_clean();
+function efbts_contact_domain() {
+	return apply_filters( 'efbts_contact_domain', 'efbts.ca' );
 }
 
-function efbts_contact_handle() {
-	$back = isset( $_POST['efbts_return'] ) ? esc_url_raw( wp_unslash( $_POST['efbts_return'] ) ) : home_url( '/contact/' );
-	$back = wp_validate_redirect( $back, home_url( '/contact/' ) );
-	$fail = add_query_arg( 'efbts_contact', 'error', $back ) . '#contact-form';
-	if ( ! isset( $_POST['efbts_contact_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['efbts_contact_nonce'] ) ), 'efbts_contact' ) ) {
-		wp_safe_redirect( $fail ); exit;
+function efbts_contact_topics( $raw ) {
+	$out = array();
+	foreach ( preg_split( '/\r?\n/', (string) $raw ) as $line ) {
+		$parts = array_map( 'trim', explode( '|', $line ) );
+		if ( count( $parts ) >= 2 && $parts[0] && is_email( $parts[1] ) ) $out[] = array( 'label' => $parts[0], 'email' => strtolower( $parts[1] ) );
 	}
-	if ( ! empty( $_POST['efbts_website'] ) ) { // honeypot: pretend success
-		wp_safe_redirect( add_query_arg( 'efbts_contact', 'sent', $back ) ); exit;
-	}
-	$ipkey = 'efbts_cf_' . md5( efbts_ballot_client_ip() );
-	if ( (int) get_transient( $ipkey ) >= 5 ) { wp_safe_redirect( $fail ); exit; }
-	set_transient( $ipkey, (int) get_transient( $ipkey ) + 1, HOUR_IN_SECONDS );
+	return $out;
+}
 
-	$name  = sanitize_text_field( wp_unslash( $_POST['efbts_name'] ?? '' ) );
-	$email = sanitize_email( wp_unslash( $_POST['efbts_email'] ?? '' ) );
-	$topic = sanitize_text_field( wp_unslash( $_POST['efbts_topic'] ?? '' ) );
-	$msg   = sanitize_textarea_field( wp_unslash( $_POST['efbts_message'] ?? '' ) );
-	if ( ! $name || ! is_email( $email ) || ! $msg ) { wp_safe_redirect( $fail ); exit; }
+function efbts_block_contact_form( $attrs ) {
+	$topics = efbts_contact_topics( efbts_a( $attrs, 'topics' ) );
+	$state  = isset( $_GET['efbts_sent'] ) ? sanitize_key( $_GET['efbts_sent'] ) : '';
+	$o  = '<form class="' . esc_attr( efbts_class( $attrs, 'efbts-contact-form scroll-mt-24' ) ) . '" id="write" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+	$o .= '<h2 class="display text-2xl">' . esc_html( efbts_a( $attrs, 'heading' ) ) . '</h2>';
+	if ( 'ok' === $state ) $o .= '<p class="efbts-notice efbts-notice--ok mt-4" role="status">' . esc_html( efbts_a( $attrs, 'thanks' ) ) . '</p>';
+	if ( 'err' === $state ) $o .= '<p class="efbts-notice efbts-notice--err mt-4" role="alert">Please add your name, a valid email and a message, then try again.</p>';
+	if ( 'busy' === $state ) $o .= '<p class="efbts-notice efbts-notice--err mt-4" role="alert">Too many messages from this connection. Please email us directly instead.</p>';
+	$o .= '<input type="hidden" name="action" value="efbts_contact"><input type="hidden" name="efbts_back" value="' . esc_url( get_permalink() ? get_permalink() : home_url( '/contact/' ) ) . '">';
+	$o .= '<input type="hidden" name="efbts_t" value="' . esc_attr( time() ) . '">';
+	$o .= '<div class="efbts-hp" aria-hidden="true"><label>Leave this empty<input type="text" name="efbts_website" tabindex="-1" autocomplete="off"></label></div>';
+	$o .= '<div class="mt-4 grid gap-4 sm:grid-cols-2">';
+	$o .= '<label class="block text-sm font-semibold">Name<input class="field mt-1" autocomplete="name" name="name" required maxlength="120"></label>';
+	$o .= '<label class="block text-sm font-semibold">Email<input class="field mt-1" type="email" autocomplete="email" name="email" required maxlength="200"></label>';
+	if ( $topics ) {
+		$o .= '<label class="block text-sm font-semibold sm:col-span-2">Topic<select class="field mt-1" name="topic">';
+		foreach ( $topics as $i => $t ) $o .= '<option value="' . esc_attr( $t['label'] . '|' . $t['email'] ) . '">' . esc_html( $t['label'] . ' — ' . $t['email'] ) . '</option>';
+		$o .= '</select></label>';
+	}
+	$o .= '<label class="block text-sm font-semibold sm:col-span-2">Message<textarea class="field mt-1 min-h-28" name="message" required maxlength="5000"></textarea></label>';
+	$o .= '<button type="submit" class="btn btn-navy sm:col-span-2 sm:w-fit">' . esc_html( efbts_a( $attrs, 'button' ) ) . '</button>';
+	return $o . '</div></form>';
+}
+
+function efbts_handle_contact() {
+	$back = isset( $_POST['efbts_back'] ) ? esc_url_raw( wp_unslash( $_POST['efbts_back'] ) ) : home_url( '/contact/' );
+	$back = wp_validate_redirect( $back, home_url( '/contact/' ) );
+	$go   = function ( $s ) use ( $back ) { wp_safe_redirect( add_query_arg( 'efbts_sent', $s, $back ) . '#write' ); exit; };
+
+	// Quiet drop for bots: filled honeypot or submitted in under 2 seconds.
+	if ( ! empty( $_POST['efbts_website'] ) || ( time() - (int) ( $_POST['efbts_t'] ?? 0 ) ) < 2 ) $go( 'ok' );
+	if ( ! efbts_rate_ok( 'contact|' . efbts_client_ip(), 6, HOUR_IN_SECONDS ) ) $go( 'busy' );
+
+	$name    = sanitize_text_field( wp_unslash( $_POST['name'] ?? '' ) );
+	$email   = sanitize_email( wp_unslash( $_POST['email'] ?? '' ) );
+	$message = sanitize_textarea_field( wp_unslash( $_POST['message'] ?? '' ) );
+	if ( '' === $name || ! is_email( $email ) || '' === trim( $message ) ) $go( 'err' );
+
+	$label = 'General';
+	$to    = 'info@' . efbts_contact_domain();
+	$topic = sanitize_text_field( wp_unslash( $_POST['topic'] ?? '' ) );
+	if ( $topic && false !== strpos( $topic, '|' ) ) {
+		list( $l, $e ) = array_map( 'trim', explode( '|', $topic, 2 ) );
+		$e = strtolower( $e );
+		if ( is_email( $e ) && preg_match( '/@' . preg_quote( efbts_contact_domain(), '/' ) . '$/', $e ) ) { $label = $l; $to = $e; }
+	}
 
 	wp_insert_post( array(
 		'post_type'    => 'efbts_message',
 		'post_status'  => 'private',
-		'post_title'   => $topic . ' — ' . $name,
-		'post_content' => "From: $name <$email>\nTopic: $topic\n\n$msg",
+		'post_title'   => wp_trim_words( $label . ': ' . $name, 12, '…' ),
+		'post_content' => $message,
+		'meta_input'   => array( '_efbts_from_name' => $name, '_efbts_from_email' => $email, '_efbts_topic' => $label, '_efbts_to' => $to ),
 	) );
-	$to = get_option( 'efbts_contact_to', 'info@efbts.ca' );
-	wp_mail( $to, '[EFBTS website] ' . $topic . ' from ' . $name, "From: $name <$email>\nTopic: $topic\n\n$msg", array( 'Reply-To: ' . $name . ' <' . $email . '>' ) );
-	wp_safe_redirect( add_query_arg( 'efbts_contact', 'sent', $back ) . '#contact-form' );
-	exit;
+
+	$body = "Topic: {$label}\nFrom: {$name} <{$email}>\n\n{$message}\n\n— Sent from the contact form at " . home_url( '/' );
+	wp_mail( $to, '[EFBTS website] ' . $label . ' — ' . $name, $body, array( 'Reply-To: ' . $name . ' <' . $email . '>' ) );
+	$go( 'ok' );
 }
-add_action( 'admin_post_nopriv_efbts_contact', 'efbts_contact_handle' );
-add_action( 'admin_post_efbts_contact', 'efbts_contact_handle' );
+add_action( 'admin_post_nopriv_efbts_contact', 'efbts_handle_contact' );
+add_action( 'admin_post_efbts_contact', 'efbts_handle_contact' );
+
+/* Messages list: show who wrote and to which desk. */
+add_filter( 'manage_efbts_message_posts_columns', function () {
+	return array( 'cb' => '<input type="checkbox">', 'title' => 'Message', 'efbts_from' => 'From', 'efbts_to' => 'Sent to', 'date' => 'Received' );
+} );
+add_action( 'manage_efbts_message_posts_custom_column', function ( $col, $id ) {
+	if ( 'efbts_from' === $col ) echo esc_html( get_post_meta( $id, '_efbts_from_name', true ) . ' <' . get_post_meta( $id, '_efbts_from_email', true ) . '>' );
+	if ( 'efbts_to' === $col ) echo esc_html( get_post_meta( $id, '_efbts_to', true ) );
+}, 10, 2 );
+add_action( 'add_meta_boxes_efbts_message', function () {
+	remove_meta_box( 'submitdiv', 'efbts_message', 'side' );
+	add_meta_box( 'efbts_msg', 'Message', function ( $post ) {
+		echo '<p><strong>From:</strong> ' . esc_html( get_post_meta( $post->ID, '_efbts_from_name', true ) ) . ' &lt;<a href="mailto:' . esc_attr( get_post_meta( $post->ID, '_efbts_from_email', true ) ) . '">' . esc_html( get_post_meta( $post->ID, '_efbts_from_email', true ) ) . '</a>&gt;</p>';
+		echo '<p><strong>Sent to:</strong> ' . esc_html( get_post_meta( $post->ID, '_efbts_to', true ) ) . '</p>';
+		echo '<div style="white-space:pre-wrap;border-top:1px solid #ddd;padding-top:12px">' . esc_html( $post->post_content ) . '</div>';
+	}, 'efbts_message', 'normal', 'high' );
+} );

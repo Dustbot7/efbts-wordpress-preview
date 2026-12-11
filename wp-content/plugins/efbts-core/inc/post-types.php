@@ -1,220 +1,198 @@
 <?php
+/**
+ * Content types.
+ *   Editors + administrators: Events, Sponsors, Milestones, News (+ News topics).
+ *   Administrators only:      Vote participants, Team office uploads, Contact messages.
+ * Each type has its own capability names, so an Editor cannot open the admin-only screens even by typing the URL.
+ */
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Custom post types. Simple types use the classic form screen (labelled fields)
- * so a volunteer sees plain boxes instead of the full block editor.
- */
-function efbts_register_post_types() {
-	$common = array(
-		'public'             => false,
-		'show_ui'            => true,
-		'show_in_menu'       => true,
-		'show_in_rest'       => false,
-		'publicly_queryable' => false,
-		'exclude_from_search'=> true,
-		'has_archive'        => false,
-		'rewrite'            => false,
+function efbts_type_caps() {
+	return array(
+		'efbts_event'       => array( 'efbts_event', 'efbts_events', array( 'administrator', 'editor' ) ),
+		'efbts_sponsor'     => array( 'efbts_sponsor', 'efbts_sponsors', array( 'administrator', 'editor' ) ),
+		'efbts_milestone'   => array( 'efbts_milestone', 'efbts_milestones', array( 'administrator', 'editor' ) ),
+		'efbts_news'        => array( 'efbts_news_item', 'efbts_news_items', array( 'administrator', 'editor' ) ),
+		'efbts_participant' => array( 'efbts_participant', 'efbts_participants', array( 'administrator' ) ),
+		'efbts_document'    => array( 'efbts_document', 'efbts_documents', array( 'administrator' ) ),
+		'efbts_message'     => array( 'efbts_message', 'efbts_messages', array( 'administrator' ) ),
 	);
-
-	register_post_type( 'efbts_event', array_merge( $common, array(
-		'labels' => array(
-			'name'               => 'Events',
-			'singular_name'      => 'Event',
-			'add_new'            => 'Add event',
-			'add_new_item'       => 'Add a new event',
-			'edit_item'          => 'Edit event',
-			'all_items'          => 'All events',
-			'featured_image'     => 'Poster image',
-			'set_featured_image' => 'Choose poster image',
-			'remove_featured_image' => 'Remove poster image',
-			'use_featured_image' => 'Use as poster',
-			'not_found'          => 'No events yet.',
-		),
-		'menu_icon'     => 'dashicons-calendar-alt',
-		'menu_position' => 5,
-		'supports'      => array( 'title', 'editor', 'thumbnail', 'revisions' ),
-	) ) );
-
-	register_post_type( 'efbts_sponsor', array_merge( $common, array(
-		'labels' => array(
-			'name'               => 'Sponsors',
-			'singular_name'      => 'Sponsor',
-			'add_new'            => 'Add sponsor',
-			'add_new_item'       => 'Add a new sponsor',
-			'edit_item'          => 'Edit sponsor',
-			'all_items'          => 'All sponsors',
-			'featured_image'     => 'Sponsor logo',
-			'set_featured_image' => 'Choose logo',
-			'remove_featured_image' => 'Remove logo',
-			'use_featured_image' => 'Use as logo',
-		),
-		'menu_icon'     => 'dashicons-heart',
-		'menu_position' => 6,
-		'supports'      => array( 'title', 'thumbnail', 'page-attributes' ),
-	) ) );
-
-	register_post_type( 'efbts_stat', array_merge( $common, array(
-		'labels' => array(
-			'name'          => 'Key stats',
-			'singular_name' => 'Stat',
-			'add_new'       => 'Add stat',
-			'add_new_item'  => 'Add a new stat',
-			'edit_item'     => 'Edit stat',
-			'all_items'     => 'All stats',
-		),
-		'menu_icon'     => 'dashicons-chart-bar',
-		'menu_position' => 7,
-		'supports'      => array( 'title', 'page-attributes' ),
-	) ) );
-
-	register_post_type( 'efbts_timeline', array_merge( $common, array(
-		'labels' => array(
-			'name'          => 'History timeline',
-			'menu_name'     => 'History timeline',
-			'singular_name' => 'Timeline entry',
-			'add_new'       => 'Add entry',
-			'add_new_item'  => 'Add a timeline entry',
-			'edit_item'     => 'Edit timeline entry',
-			'all_items'     => 'All entries',
-		),
-		'menu_icon'     => 'dashicons-backup',
-		'menu_position' => 8,
-		'supports'      => array( 'title', 'page-attributes' ),
-	) ) );
-
-	register_post_type( 'efbts_participant', array_merge( $common, array(
-		'labels' => array(
-			'name'               => 'Gala ballot',
-			'menu_name'          => 'Gala ballot',
-			'singular_name'      => 'Gala participant',
-			'add_new'            => 'Add participant',
-			'add_new_item'       => 'Add a gala participant',
-			'edit_item'          => 'Edit participant',
-			'all_items'          => 'Participants',
-			'featured_image'     => 'Photo',
-			'set_featured_image' => 'Choose photo',
-			'remove_featured_image' => 'Remove photo',
-			'use_featured_image' => 'Use as photo',
-		),
-		'menu_icon'       => 'dashicons-awards',
-		'menu_position'   => 9,
-		'supports'        => array( 'title', 'thumbnail', 'page-attributes' ),
-		// Only Editors and Administrators get these capabilities (see efbts_grant_caps).
-		'capability_type' => array( 'efbts_participant', 'efbts_participants' ),
-		'map_meta_cap'    => true,
-	) ) );
-
-	register_post_type( 'efbts_message', array(
-		'labels' => array(
-			'name'          => 'Contact messages',
-			'menu_name'     => 'Messages',
-			'singular_name' => 'Message',
-			'edit_item'     => 'Message',
-			'all_items'     => 'All messages',
-		),
-		'public'        => false,
-		'show_ui'       => true,
-		'show_in_rest'  => false,
-		'menu_icon'     => 'dashicons-email-alt',
-		'menu_position' => 26,
-		'supports'      => array( 'title', 'editor' ),
-		'capability_type' => 'post',
-		'capabilities'  => array( 'create_posts' => 'do_not_allow' ),
-		'map_meta_cap'  => true,
-	) );
 }
-add_action( 'init', 'efbts_register_post_types' );
 
-/** Editors and Administrators manage the ballot; nobody else can. */
+function efbts_register_post_types() {
+	$caps = efbts_type_caps();
+	$base = function ( $type, $args ) use ( $caps ) {
+		$defaults = array(
+			'public'              => false,
+			'show_ui'             => true,
+			'show_in_menu'        => true,
+			'show_in_rest'        => false,
+			'exclude_from_search' => true,
+			'publicly_queryable'  => false,
+			'has_archive'         => false,
+			'rewrite'             => false,
+			'map_meta_cap'        => true,
+			'capability_type'     => array( $caps[ $type ][0], $caps[ $type ][1] ),
+			'hierarchical'        => false,
+		);
+		register_post_type( $type, array_merge( $defaults, $args ) );
+	};
+
+	$base( 'efbts_event', array(
+		'labels'        => array( 'name' => 'Events', 'singular_name' => 'Event', 'add_new' => 'Add event', 'add_new_item' => 'Add an event', 'edit_item' => 'Edit event', 'all_items' => 'All events', 'menu_name' => 'Events' ),
+		'menu_icon'     => 'dashicons-calendar-alt',
+		'menu_position' => 21,
+		'supports'      => array( 'title', 'thumbnail', 'page-attributes' ),
+	) );
+	$base( 'efbts_sponsor', array(
+		'labels'        => array( 'name' => 'Sponsors', 'singular_name' => 'Sponsor', 'add_new' => 'Add sponsor', 'add_new_item' => 'Add a sponsor', 'edit_item' => 'Edit sponsor', 'all_items' => 'All sponsors', 'featured_image' => 'Logo', 'set_featured_image' => 'Set logo', 'remove_featured_image' => 'Remove logo', 'use_featured_image' => 'Use as logo' ),
+		'menu_icon'     => 'dashicons-heart',
+		'menu_position' => 22,
+		'supports'      => array( 'title', 'thumbnail', 'page-attributes' ),
+	) );
+	$base( 'efbts_milestone', array(
+		'labels'        => array( 'name' => 'Milestones', 'singular_name' => 'Milestone', 'add_new' => 'Add milestone', 'add_new_item' => 'Add a milestone', 'edit_item' => 'Edit milestone', 'all_items' => 'All milestones' ),
+		'menu_icon'     => 'dashicons-flag',
+		'menu_position' => 23,
+		'supports'      => array( 'title', 'page-attributes' ),
+	) );
+	$base( 'efbts_news', array(
+		'labels'             => array( 'name' => 'News', 'singular_name' => 'News note', 'add_new' => 'Add news', 'add_new_item' => 'Add a news note', 'edit_item' => 'Edit news note', 'all_items' => 'All news', 'menu_name' => 'News' ),
+		'public'             => true,
+		'publicly_queryable' => true,
+		'exclude_from_search'=> false,
+		'show_in_rest'       => true,
+		'rewrite'            => array( 'slug' => 'news', 'with_front' => false ),
+		'menu_icon'          => 'dashicons-megaphone',
+		'menu_position'      => 24,
+		'supports'           => array( 'title', 'editor', 'excerpt', 'thumbnail', 'revisions', 'custom-fields' ),
+		'taxonomies'         => array( 'efbts_news_topic' ),
+	) );
+	$base( 'efbts_participant', array(
+		'labels'        => array( 'name' => 'Vote participants', 'singular_name' => 'Vote participant', 'add_new' => 'Add participant', 'add_new_item' => 'Add a vote participant', 'edit_item' => 'Edit participant', 'all_items' => 'Participants', 'menu_name' => 'Vote', 'featured_image' => 'Photo (optional)', 'set_featured_image' => 'Set photo', 'remove_featured_image' => 'Remove photo', 'use_featured_image' => 'Use as photo' ),
+		'menu_icon'     => 'dashicons-awards',
+		'menu_position' => 26,
+		'supports'      => array( 'title', 'thumbnail', 'page-attributes' ),
+	) );
+	$base( 'efbts_document', array(
+		'labels'        => array( 'name' => 'Team office uploads', 'singular_name' => 'Team office upload', 'all_items' => 'Uploads', 'menu_name' => 'Team office', 'edit_item' => 'Edit upload' ),
+		'menu_icon'     => 'dashicons-lock',
+		'menu_position' => 27,
+		'supports'      => array( 'title' ),
+		'capabilities'  => array( 'create_posts' => 'do_not_allow' ),
+	) );
+	$base( 'efbts_message', array(
+		'labels'        => array( 'name' => 'Contact messages', 'singular_name' => 'Contact message', 'all_items' => 'Messages', 'menu_name' => 'Messages', 'edit_item' => 'Message' ),
+		'menu_icon'     => 'dashicons-email',
+		'menu_position' => 28,
+		'supports'      => array( 'title' ),
+		'capabilities'  => array( 'create_posts' => 'do_not_allow' ),
+	) );
+
+	register_taxonomy( 'efbts_news_topic', 'efbts_news', array(
+		'labels'            => array( 'name' => 'News topics', 'singular_name' => 'Topic', 'menu_name' => 'Topics' ),
+		'public'            => false,
+		'show_ui'           => true,
+		'show_in_rest'      => true,
+		'show_admin_column' => true,
+		'hierarchical'      => true,
+		'rewrite'           => false,
+		'capabilities'      => array( 'manage_terms' => 'edit_efbts_news_items', 'edit_terms' => 'edit_efbts_news_items', 'delete_terms' => 'edit_efbts_news_items', 'assign_terms' => 'edit_efbts_news_items' ),
+	) );
+
+	register_post_meta( 'efbts_news', '_efbts_date_label', array( 'type' => 'string', 'single' => true, 'show_in_rest' => true, 'auth_callback' => function () { return current_user_can( 'edit_efbts_news_items' ); } ) );
+}
+add_action( 'init', 'efbts_register_post_types', 5 );
+
+/** Grant the per-type capabilities to the right roles. */
 function efbts_grant_caps() {
-	$caps = array(
-		'edit_efbts_participant', 'read_efbts_participant', 'delete_efbts_participant',
-		'edit_efbts_participants', 'edit_others_efbts_participants', 'publish_efbts_participants',
-		'read_private_efbts_participants', 'delete_efbts_participants', 'delete_private_efbts_participants',
-		'delete_published_efbts_participants', 'delete_others_efbts_participants',
-		'edit_private_efbts_participants', 'edit_published_efbts_participants', 'create_efbts_participants',
-		'manage_efbts_ballot',
-	);
-	foreach ( array( 'administrator', 'editor' ) as $role_name ) {
-		$role = get_role( $role_name );
-		if ( ! $role ) {
-			continue;
-		}
-		foreach ( $caps as $cap ) {
-			if ( ! $role->has_cap( $cap ) ) {
-				$role->add_cap( $cap );
+	$verbs = array( 'edit_%s', 'edit_others_%s', 'publish_%s', 'read_private_%s', 'delete_%s', 'delete_private_%s', 'delete_published_%s', 'delete_others_%s', 'edit_private_%s', 'edit_published_%s' );
+	foreach ( efbts_type_caps() as $type => $def ) {
+		list( , $plural, $roles ) = $def;
+		foreach ( array( 'administrator', 'editor', 'author', 'contributor' ) as $rname ) {
+			$role = get_role( $rname );
+			if ( ! $role ) continue;
+			$allowed = in_array( $rname, $roles, true );
+			foreach ( $verbs as $v ) {
+				$cap = sprintf( $v, $plural );
+				if ( $allowed && ! $role->has_cap( $cap ) ) $role->add_cap( $cap );
+				if ( ! $allowed && $role->has_cap( $cap ) ) $role->remove_cap( $cap );
 			}
 		}
 	}
+	// Site buttons & links + calendar/page buttons: editors and admins.
+	foreach ( array( 'administrator', 'editor' ) as $rname ) {
+		$role = get_role( $rname );
+		if ( $role && ! $role->has_cap( 'efbts_edit_site_links' ) ) $role->add_cap( 'efbts_edit_site_links' );
+	}
+	// Team office + vote management: administrators only.
+	$admin = get_role( 'administrator' );
+	foreach ( array( 'efbts_manage_vote', 'efbts_manage_office' ) as $cap ) {
+		if ( $admin && ! $admin->has_cap( $cap ) ) $admin->add_cap( $cap );
+		$ed = get_role( 'editor' );
+		if ( $ed && $ed->has_cap( $cap ) ) $ed->remove_cap( $cap );
+	}
 }
 
-/** Placeholder text in the title box so the form explains itself. */
 add_filter( 'enter_title_here', function ( $text, $post ) {
-	switch ( $post->post_type ) {
-		case 'efbts_event':       return 'Event name, e.g. Turn Up The Heat Gala';
-		case 'efbts_sponsor':     return 'Sponsor name';
-		case 'efbts_stat':        return 'The big number, e.g. 10,000+';
-		case 'efbts_timeline':    return 'What happened, e.g. First Alberta Burn Camp';
-		case 'efbts_participant': return 'Participant name';
-	}
-	return $text;
+	$map = array(
+		'efbts_event'       => 'Event name, e.g. Turn Up the Heat Gala',
+		'efbts_sponsor'     => 'Sponsor name (also used as the logo’s description)',
+		'efbts_milestone'   => 'Year or years, e.g. 1977 or 1977–1983',
+		'efbts_participant' => 'Name as it should be read out',
+		'efbts_news'        => 'Headline',
+	);
+	return isset( $map[ $post->post_type ] ) ? $map[ $post->post_type ] : $text;
 }, 10, 2 );
 
-/** Helpers used by blocks. */
-function efbts_meta( $post_id, $key, $default = '' ) {
-	$v = get_post_meta( $post_id, $key, true );
-	return ( '' === $v || null === $v ) ? $default : $v;
+/** Ordered list helpers. */
+function efbts_ordered( $type, $extra = array() ) {
+	return get_posts( array_merge( array(
+		'post_type'        => $type,
+		'post_status'      => 'publish',
+		'numberposts'      => -1,
+		'orderby'          => array( 'menu_order' => 'ASC', 'date' => 'ASC' ),
+		'suppress_filters' => false,
+	), $extra ) );
 }
 
-/** Published events, dated ones first (soonest first), undated ones last in menu order. */
-function efbts_get_events( $args = array() ) {
-	$args = wp_parse_args( $args, array( 'upcoming_only' => false, 'limit' => -1 ) );
-	$posts = get_posts( array(
-		'post_type'      => 'efbts_event',
-		'post_status'    => 'publish',
-		'posts_per_page' => -1,
-		'orderby'        => array( 'menu_order' => 'ASC', 'title' => 'ASC' ),
-	) );
-	$today = current_time( 'Y-m-d' );
-	$dated = array();
-	$undated = array();
-	foreach ( $posts as $p ) {
-		$d = efbts_meta( $p->ID, 'efbts_event_date' );
-		if ( $d ) {
-			if ( $args['upcoming_only'] && $d < $today ) {
-				continue;
-			}
-			$dated[] = $p;
-		} else {
-			$undated[] = $p;
-		}
+/**
+ * Events in display order: upcoming dated events (soonest first), then events without a date (by "Order"),
+ * then past dated events (most recent first).
+ */
+function efbts_get_events( $only_home = false ) {
+	$all = efbts_ordered( 'efbts_event' );
+	$up = $undated = $past = array();
+	foreach ( $all as $p ) {
+		if ( $only_home && ! efbts_meta( $p->ID, 'on_home' ) ) continue;
+		$d = efbts_meta( $p->ID, 'date' );
+		$n = efbts_days_until( $d );
+		if ( null === $n ) $undated[] = $p;
+		elseif ( $n >= 0 ) $up[] = $p;
+		else $past[] = $p;
 	}
-	usort( $dated, function ( $a, $b ) {
-		return strcmp( efbts_meta( $a->ID, 'efbts_event_date' ), efbts_meta( $b->ID, 'efbts_event_date' ) );
-	} );
-	$all = array_merge( $dated, $undated );
-	if ( $args['limit'] > 0 ) {
-		$all = array_slice( $all, 0, $args['limit'] );
-	}
-	return $all;
+	usort( $up, function ( $a, $b ) { return strcmp( efbts_meta( $a->ID, 'date' ), efbts_meta( $b->ID, 'date' ) ); } );
+	usort( $past, function ( $a, $b ) { return strcmp( efbts_meta( $b->ID, 'date' ), efbts_meta( $a->ID, 'date' ) ); } );
+	if ( $only_home ) return array_merge( $up, $undated );
+	return array_merge( $up, $undated, $past );
 }
 
-function efbts_event_date_label( $post_id, $format = 'l, F j, Y' ) {
-	$d    = efbts_meta( $post_id, 'efbts_event_date' );
-	$note = efbts_meta( $post_id, 'efbts_event_date_note' );
-	if ( $d ) {
-		$ts = strtotime( $d . ' 12:00:00' );
-		return $ts ? date_i18n( $format, $ts ) : $d;
-	}
-	return $note ? $note : 'Date to be announced';
+function efbts_event_anchor( $p ) {
+	$a = efbts_meta( $p->ID, 'anchor' );
+	return $a ? sanitize_title( $a ) : $p->post_name;
 }
 
-function efbts_ordered_posts( $type ) {
-	return get_posts( array(
-		'post_type'      => $type,
-		'post_status'    => 'publish',
-		'posts_per_page' => -1,
-		'orderby'        => array( 'menu_order' => 'ASC', 'date' => 'ASC' ),
-	) );
+function efbts_event_is_past( $p ) {
+	$n = efbts_days_until( efbts_meta( $p->ID, 'date' ) );
+	return null !== $n && $n < 0;
+}
+
+function efbts_event_status( $p ) {
+	if ( efbts_event_is_past( $p ) ) return 'Past';
+	return efbts_meta( $p->ID, 'kind', efbts_meta( $p->ID, 'date' ) ? 'Upcoming' : 'Ongoing' );
+}
+
+function efbts_event_when( $p ) {
+	$d = efbts_meta( $p->ID, 'date' );
+	return $d ? efbts_date_long( $d ) : efbts_meta( $p->ID, 'when' );
 }

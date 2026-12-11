@@ -2,7 +2,7 @@
   "$schema": "https://playground.wordpress.net/blueprint-schema.json",
   "meta": {
     "title": "EFBTS WordPress preview",
-    "description": "Edmonton Firefighters Burn Treatment Society site: custom efbts theme, efbts-core plugin (events, sponsors, stats, timeline, gala ranking ballot), content from efbts.ca.",
+    "description": "Edmonton Firefighters Burn Treatment Society site v2: efbts block theme + efbts-core plugin (events, sponsors, milestones, news, ranking vote, Team office), content from the efbts-edmonton prototype.",
     "author": "EFBTS WordPress mirror"
   },
   "landingPage": "/",
@@ -19,7 +19,7 @@
       "step": "installPlugin",
       "pluginData": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/efbts-core-1.1.0.zip"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/efbts-core-2.0.0.zip"
       },
       "options": {
         "activate": true
@@ -29,7 +29,7 @@
       "step": "installTheme",
       "themeData": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/efbts-1.1.0.zip"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/efbts-2.0.0.zip"
       },
       "options": {
         "activate": true
@@ -39,7 +39,7 @@
       "step": "unzip",
       "zipFile": {
         "resource": "url",
-        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/seed-1.1.0.zip"
+        "url": "https://raw.githubusercontent.com/Dustbot7/efbts-wordpress-preview/main/dist/seed-2.0.0.zip"
       },
       "extractToPath": "/wordpress"
     },
@@ -52,7 +52,7 @@
     },
     {
       "step": "runPHP",
-      "code": "<?php require_once '/wordpress/wp-load.php'; require '/wordpress/seed/seed.php'; require '/wordpress/seed/demo-members.php'; flush_rewrite_rules(); echo 'EFBTS seeded';"
+      "code": "<?php require_once '/wordpress/wp-load.php'; require '/wordpress/seed/seed.php'; require '/wordpress/seed/preview.php'; flush_rewrite_rules(); echo 'EFBTS seeded';"
     }
   ]
 }

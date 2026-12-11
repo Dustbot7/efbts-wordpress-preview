@@ -1,295 +1,285 @@
 <?php
 /**
- * EFBTS content seeder. Run once on a fresh WordPress with the efbts theme and
- * efbts-core plugin installed:
- *     wp eval-file seed/seed.php
- * or (Playground) require it after wp-load.php. Safe to re-run: it skips items
- * that already exist (matched by slug / internal key).
+ * EFBTS v2 content seed. Run once on a fresh WordPress with the efbts theme and efbts-core plugin active:
+ *   wp eval-file seed/seed.php            (or require it after wp-load.php)
+ * It is safe to run again: existing pages/items with the same slug are updated, media is not duplicated.
+ *
+ * Content comes from the live prototype (efbts-edmonton.netlify.app) with the changes in the v2 brief.
+ * Vote participants are NOT seeded (the ballot starts empty).
  */
 if ( ! defined( 'ABSPATH' ) ) { exit( "Load WordPress first.\n" ); }
 
-$EFBTS_SEED = __DIR__;
-require_once ABSPATH . 'wp-admin/includes/file.php';
-require_once ABSPATH . 'wp-admin/includes/media.php';
-require_once ABSPATH . 'wp-admin/includes/image.php';
+if ( ! defined( 'EFBTS_SEED_DIR' ) ) define( 'EFBTS_SEED_DIR', __DIR__ );
+$EFBTS_SEED = EFBTS_SEED_DIR;
+define( 'EFBTS_SEED_VIDEO_FALLBACK', 'https://cdn.jsdelivr.net/gh/Dustbot7/efbts-wordpress-preview@main/seed/media/videos/camp-2026.mp4' );
 
 function efbts_seed_log( $m ) { if ( defined( 'WP_CLI' ) && WP_CLI ) { WP_CLI::log( $m ); } else { error_log( '[efbts-seed] ' . $m ); } }
 
-/* ---------- 1. Theme, plugin, settings ---------- */
-if ( get_stylesheet() !== 'efbts' ) { switch_theme( 'efbts' ); }
-if ( ! function_exists( 'efbts_register_post_types' ) ) {
-	activate_plugin( 'efbts-core/efbts-core.php' );
-	require_once WP_PLUGIN_DIR . '/efbts-core/efbts-core.php';
-}
-efbts_register_post_types();
-efbts_grant_caps();
-efbts_ballot_install_tables();
-if ( function_exists( 'efbts_members_install' ) ) { efbts_members_install(); }
-
+/* ---------- 1. Settings ---------- */
 update_option( 'blogname', 'Edmonton Firefighters Burn Treatment Society' );
-update_option( 'blogdescription', 'Volunteer firefighters supporting burn treatment, research and recovery since 1977' );
+update_option( 'blogdescription', 'Burn care, funded by the generous donations.' );
 update_option( 'timezone_string', 'America/Edmonton' );
 update_option( 'date_format', 'F j, Y' );
-update_option( 'time_format', 'g:i a' );
-update_option( 'start_of_week', 0 );
+update_option( 'permalink_structure', '/%postname%/' );
 update_option( 'default_comment_status', 'closed' );
 update_option( 'default_ping_status', 'closed' );
-update_option( 'permalink_structure', '/%postname%/' );
-update_option( 'efbts_contact_to', 'info@efbts.ca' );
+update_option( 'thumbnail_size_w', 0 ); update_option( 'thumbnail_size_h', 0 );
+if ( function_exists( 'efbts_core_install' ) ) efbts_core_install();
 
-/* Remove the WordPress sample content. */
 foreach ( array( 'hello-world' => 'post', 'sample-page' => 'page', 'privacy-policy' => 'page' ) as $slug => $type ) {
 	$p = get_page_by_path( $slug, OBJECT, $type );
-	if ( $p && 'efbts' !== get_post_meta( $p->ID, '_efbts_seed', true ) ) { wp_delete_post( $p->ID, true ); }
+	if ( $p ) wp_delete_post( $p->ID, true );
 }
-update_option( 'wp_page_for_privacy_policy', 0 );
+foreach ( get_comments( array( 'number' => 50 ) ) as $c ) wp_delete_comment( $c->comment_ID, true );
 
-/* ---------- 2. Media from efbts.ca ---------- */
-$media_meta = array(
-	'efbts-crest' => 'Edmonton Firefighters Burn Treatment Society crest',
-	'afbc-logo' => "Alberta Fire Fighters' Burn Camp for Children logo",
-	'burn-awareness-week-logo' => 'Alberta Burn Awareness Week logo',
-	'edmonton-pumpers' => 'Edmonton fire pumper truck in front of the downtown skyline',
-	'ldi-scanner' => 'moorLDI laser Doppler imaging scanner',
-	'ldi-fundraising-thermometer' => 'LDI machine fundraising thermometer: $100,000 goal reached',
-	'turn-up-the-heat-gala-poster' => 'Turn Up The Heat Gala poster',
-	'golf-classic-poster' => 'Edmonton Firefighters Golf Classic poster',
-	'turn-up-the-heat-calendar' => 'Turn Up The Heat Calendar firefighters',
-	'fire-engine-abcs-book' => "Fire Engine ABC's for Junior Fire Fighters children's book",
-);
-$media = array();
-$efbts_files = array_filter( (array) scandir( $EFBTS_SEED . '/media' ), function ( $f ) { return (bool) preg_match( '/\.(png|jpe?g)$/i', $f ); } );
-sort( $efbts_files );
-foreach ( array_map( function ( $f ) use ( $EFBTS_SEED ) { return $EFBTS_SEED . '/media/' . $f; }, $efbts_files ) as $file ) {
-	$key = pathinfo( $file, PATHINFO_FILENAME );
-	$existing = get_posts( array( 'post_type' => 'attachment', 'post_status' => 'inherit', 'meta_key' => '_efbts_key', 'meta_value' => $key, 'fields' => 'ids', 'posts_per_page' => 1 ) );
-	if ( $existing ) { $media[ $key ] = (int) $existing[0]; continue; }
-	$tmp = wp_tempnam( basename( $file ) );
-	copy( $file, $tmp );
-	$title = isset( $media_meta[ $key ] ) ? $media_meta[ $key ] : ucwords( str_replace( array( 'sponsor-', '-' ), array( '', ' ' ), $key ) );
-	$id = media_handle_sideload( array( 'name' => basename( $file ), 'tmp_name' => $tmp ), 0, $title );
-	if ( is_wp_error( $id ) ) { efbts_seed_log( 'Media failed: ' . $key . ' ' . $id->get_error_message() ); @unlink( $tmp ); continue; }
-	update_post_meta( $id, '_efbts_key', $key );
-	update_post_meta( $id, '_wp_attachment_image_alt', $title );
-	wp_update_post( array( 'ID' => $id, 'post_content' => 'Source: efbts.ca public media' ) );
-	$media[ $key ] = (int) $id;
-}
-efbts_seed_log( 'Media: ' . count( $media ) );
-
-if ( isset( $media['efbts-crest'] ) ) {
-	update_option( 'site_logo', $media['efbts-crest'] );
-	update_option( 'site_icon', $media['efbts-crest'] );
-}
-
-/* ---------- 3. Content expansion helpers ---------- */
-function efbts_seed_expand( $html, $media, $cta_id ) {
-	$html = preg_replace_callback( '/\{\{image:([a-z0-9\-]+)\|([^|]*)\|([a-z_]+)\|([^}]*)\}\}/', function ( $m ) use ( $media ) {
-		$key = $m[1]; $alt = $m[2]; $size = $m[3]; $cls = trim( $m[4] );
-		if ( empty( $media[ $key ] ) ) { return ''; }
-		$id  = $media[ $key ];
-		$url = wp_get_attachment_image_url( $id, $size );
-		$attrs = array( 'id' => $id, 'sizeSlug' => $size, 'linkDestination' => 'none' );
-		if ( $cls ) { $attrs['className'] = $cls; }
-		return '<!-- wp:image ' . wp_json_encode( $attrs, JSON_UNESCAPED_SLASHES ) . " -->\n"
-			. '<figure class="wp-block-image size-' . $size . ( $cls ? ' ' . $cls : '' ) . '"><img src="' . esc_url( $url ) . '" alt="' . esc_attr( $alt ) . '" class="wp-image-' . $id . '"/></figure>' . "\n<!-- /wp:image -->";
-	}, $html );
-	$html = preg_replace_callback( '/\{\{(url|id):([a-z0-9\-]+)\}\}/', function ( $m ) use ( $media ) {
-		if ( empty( $media[ $m[2] ] ) ) { return 'url' === $m[1] ? '' : '0'; }
-		return 'url' === $m[1] ? wp_get_attachment_image_url( $media[ $m[2] ], 'full' ) : (string) $media[ $m[2] ];
-	}, $html );
-	$html = str_replace( '{{cta}}', '<!-- wp:block {"ref":' . (int) $cta_id . '} /-->', $html );
-	return $html;
-}
-
-function efbts_seed_post( $args, $meta = array() ) {
-	$args = wp_parse_args( $args, array( 'post_status' => 'publish', 'post_author' => 1, 'comment_status' => 'closed', 'ping_status' => 'closed' ) );
-	// Exact match on type + slug (get_page_by_path would also match attachments).
-	$existing = get_posts( array( 'post_type' => $args['post_type'], 'name' => $args['post_name'], 'post_status' => 'any', 'posts_per_page' => 1, 'fields' => 'ids' ) );
-	if ( $existing ) { return (int) $existing[0]; }
-	$id = wp_insert_post( wp_slash( $args ), true );
-	if ( is_wp_error( $id ) ) { efbts_seed_log( 'Insert failed: ' . $args['post_name'] . ' ' . $id->get_error_message() ); return 0; }
-	update_post_meta( $id, '_efbts_seed', 'efbts' );
-	foreach ( $meta as $k => $v ) {
-		if ( '_thumbnail_id' === $k ) { if ( $v ) { set_post_thumbnail( $id, $v ); } continue; }
-		if ( '' !== $v && null !== $v ) { update_post_meta( $id, $k, $v ); }
+/* ---------- 2. Media (no extra sizes: the theme always shows the original) ---------- */
+function efbts_seed_media( $rel ) {
+	$map = get_option( 'efbts_seed_media', array() );
+	if ( isset( $map[ $rel ] ) && get_post( $map[ $rel ] ) ) return (int) $map[ $rel ];
+	$src = EFBTS_SEED_DIR . '/media/' . $rel;
+	if ( ! file_exists( $src ) ) return 0;
+	$up   = wp_upload_dir( '2026/12' );
+	$name = wp_unique_filename( $up['path'], basename( $rel ) );
+	$dest = $up['path'] . '/' . $name;
+	if ( ! @copy( $src, $dest ) ) return 0;
+	$type = wp_check_filetype( $name, array_merge( wp_get_mime_types(), array( 'svg' => 'image/svg+xml' ) ) );
+	$id = wp_insert_attachment( array(
+		'post_mime_type' => $type['type'] ? $type['type'] : 'application/octet-stream',
+		'post_title'     => ucwords( str_replace( array( '-', '_' ), ' ', pathinfo( $name, PATHINFO_FILENAME ) ) ),
+		'post_status'    => 'inherit',
+	), $dest );
+	if ( is_wp_error( $id ) || ! $id ) return 0;
+	$meta = array( 'file' => _wp_relative_upload_path( $dest ), 'sizes' => array(), 'filesize' => filesize( $dest ) );
+	if ( 0 === strpos( (string) $type['type'], 'image/' ) && 'image/svg+xml' !== $type['type'] ) {
+		$sz = @getimagesize( $dest );
+		if ( $sz ) { $meta['width'] = $sz[0]; $meta['height'] = $sz[1]; }
 	}
+	wp_update_attachment_metadata( $id, $meta );
+	$map[ $rel ] = $id;
+	update_option( 'efbts_seed_media', $map, false );
 	return (int) $id;
 }
+function efbts_seed_alt( $id, $alt ) {
+	if ( $id && $alt ) update_post_meta( $id, '_wp_attachment_image_alt', $alt );
+}
 
-/* ---------- 4. Synced "Donate call to action" pattern ---------- */
-$cta_id = efbts_seed_post( array(
-	'post_type'    => 'wp_block',
-	'post_name'    => 'donate-call-to-action',
-	'post_title'   => 'Donate call to action',
-	'post_content' => file_get_contents( $EFBTS_SEED . '/content/cta.html' ),
-) );
+/* ---------- 3. Content placeholders ---------- */
+function efbts_seed_expand( $html ) {
+	// Alt text from the markup goes onto the attachment too, so editors see it in the media library.
+	if ( preg_match_all( '/<img src="\{\{url:([^}]+)\}\}" alt="([^"]*)"/', $html, $mm, PREG_SET_ORDER ) ) {
+		foreach ( $mm as $m ) { $id = efbts_seed_media( $m[1] ); if ( $id && ! get_post_meta( $id, '_wp_attachment_image_alt', true ) ) efbts_seed_alt( $id, html_entity_decode( $m[2], ENT_QUOTES ) ); }
+	}
+	$html = preg_replace_callback( '/\{\{(url|id):([^}]+)\}\}/', function ( $m ) {
+		$id = efbts_seed_media( $m[2] );
+		if ( 'id' === $m[1] ) return $id ? (string) $id : '0';
+		if ( $id ) return wp_get_attachment_url( $id );
+		return 0 === strpos( $m[2], 'videos/' ) ? EFBTS_SEED_VIDEO_FALLBACK : '';
+	}, $html );
+	return str_replace( array( '{"id":0,', '"id":0,', ',"id":0' ), array( '{', '', '' ), $html );
+}
 
-/* ---------- 5. Pages ---------- */
+function efbts_seed_post( $args, $meta = array(), $thumb = '' ) {
+	$existing = get_page_by_path( $args['post_name'], OBJECT, $args['post_type'] );
+	$args = array_merge( array( 'post_status' => 'publish', 'comment_status' => 'closed', 'ping_status' => 'closed' ), $args );
+	if ( $existing ) $args['ID'] = $existing->ID;
+	$id = $existing ? wp_update_post( wp_slash( $args ), true ) : wp_insert_post( wp_slash( $args ), true );
+	if ( is_wp_error( $id ) ) { efbts_seed_log( 'Failed: ' . $args['post_name'] . ' ' . $id->get_error_message() ); return 0; }
+	foreach ( $meta as $k => $v ) update_post_meta( $id, '_efbts_' . $k, $v );
+	if ( $thumb ) { $t = efbts_seed_media( $thumb ); if ( $t ) set_post_thumbnail( $id, $t ); }
+	return $id;
+}
+
+/* ---------- 4. Pages ---------- */
 $pages = array(
-	'home'      => array( 'Home', 'home.html', 0 ),
-	'about'     => array( 'About', 'about.html', 1 ),
-	'events'    => array( 'Events', 'events.html', 2 ),
-	'camp'      => array( 'Camp', 'camp.html', 3 ),
-	'survivors' => array( 'Survivors', 'survivors.html', 4 ),
-	'burn-week' => array( 'Burn Week', 'burn-week.html', 5 ),
-	'news'      => array( 'News', '', 6 ),
-	'donate'    => array( 'Donate', 'donate.html', 7 ),
-	'contact'   => array( 'Contact', 'contact.html', 8 ),
-	'privacy'   => array( 'Privacy', 'privacy.html', 9 ),
-	'terms'     => array( 'Terms', 'terms.html', 10 ),
-	'members'   => array( 'Members', 'members.html', 11 ),
+	'home'        => 'Home',
+	'about'       => 'About',
+	'events'      => 'Events',
+	'camp'        => 'Camp',
+	'calendar'    => 'Calendar',
+	'support'     => 'Support',
+	'survivors'   => 'Survivors',
+	'burn-week'   => 'Burn Week',
+	'contact'     => 'Contact',
+	'news'        => 'News',
+	'donate'      => 'Donate',
+	'privacy'     => 'Privacy Statement',
+	'terms'       => 'Terms of Use',
+	'vote'        => 'Vote',
+	'team-office' => 'Team office',
 );
 $page_ids = array();
-foreach ( $pages as $slug => $p ) {
-	$content = $p[1] ? efbts_seed_expand( file_get_contents( $EFBTS_SEED . '/content/' . $p[1] ), $media, $cta_id ) : '';
-	$page_ids[ $slug ] = efbts_seed_post( array( 'post_type' => 'page', 'post_name' => $slug, 'post_title' => $p[0], 'post_content' => $content, 'menu_order' => $p[2] ) );
+$order = 0;
+foreach ( $pages as $slug => $title ) {
+	$file = $EFBTS_SEED . '/content/' . $slug . '.html';
+	$content = file_exists( $file ) ? efbts_seed_expand( file_get_contents( $file ) ) : '';
+	$page_ids[ $slug ] = efbts_seed_post( array( 'post_type' => 'page', 'post_name' => $slug, 'post_title' => $title, 'post_content' => $content, 'menu_order' => $order++ ) );
 }
 update_option( 'show_on_front', 'page' );
 update_option( 'page_on_front', $page_ids['home'] );
-update_option( 'page_for_posts', $page_ids['news'] );
 update_option( 'wp_page_for_privacy_policy', $page_ids['privacy'] );
+efbts_seed_log( 'Pages: ' . count( $page_ids ) );
 
-/* ---------- 6. Events ---------- */
-$zeffy_donate = 'https://www.zeffy.com/en-CA/donation-form/efbts-donations';
+/* ---------- 5. Events (from the prototype's Events page) ---------- */
 $events = array(
-	array(
-		'slug' => 'turn-up-the-heat-gala', 'title' => 'Turn Up The Heat Gala', 'order' => 1,
-		'content' => "<p>Join us for the Edmonton Firefighter Burn Treatment Society’s (EFBTS) Turn Up The Heat Gala on Saturday, April 24, 2027, at the iconic Fantasyland Hotel in West Edmonton Mall. This unforgettable evening features a cocktail hour from 5:00–6:00 pm, followed by a plated dinner at 6:30 pm, live entertainment from the 2027 Turn Up The Heat calendar participants, and exciting raffle and 50/50 prizes.</p>\n<p>All proceeds support the Alberta Firefighters Burn Camp for Children, and burn treatment, research and recovery initiatives for burn survivors in Alberta and parts of western Canada. Reserve your table of 10 and help us make a difference in the lives of those affected by thermal injuries.</p>\n<p><strong>Tickets:</strong> available February 1, 2027.<br><strong>More info:</strong> <a href=\"mailto:gala@efbts.ca\">gala@efbts.ca</a></p>",
-		'meta' => array(
-			'efbts_event_date' => '2027-04-24',
-			'efbts_event_time' => 'Cocktail hour 5:00–6:00 pm, plated dinner 6:30 pm',
-			'efbts_event_place' => 'Fantasyland Hotel, West Edmonton Mall',
-			'efbts_event_summary' => 'An evening of dinner, entertainment from the Turn Up The Heat calendar firefighters, raffle and 50/50 prizes. Tables of 10.',
-			'efbts_event_link_url' => 'https://www.zeffy.com/en-CA/ticketing/efbts-gala',
-			'efbts_event_link_label' => 'Buy gala tickets',
-			'efbts_event_link2_url' => $zeffy_donate,
-			'efbts_event_link2_label' => 'Donate',
-			'efbts_event_show_ballot' => '1',
-			'_thumbnail_id' => $media['turn-up-the-heat-gala-poster'] ?? 0,
-		),
-	),
-	array(
-		'slug' => 'edmonton-firefighters-golf-classic', 'title' => 'Edmonton Firefighters Golf Classic', 'order' => 2,
-		'content' => "<p>Please join us for the 2027 Edmonton Firefighters Golf Classic at Red Tail Landing Golf and Country Club.</p>\n<p><strong>Tournament schedule</strong></p>\n<ul><li>Noon registration</li><li>1 pm shotgun start, 4-person Texas scramble</li><li>Buffet dinner reception and entertainment</li><li>Live and silent auctions to follow</li></ul>\n<p><strong>Registration includes</strong></p>\n<ul><li>18 holes with a power cart</li><li>Contests and prizes throughout the round</li><li>Prizes for top-scoring teams</li><li>Food and drink supplied throughout the tournament</li><li>Breakfast and prime rib lunch buffet</li></ul>\n<p><strong>Registration fee:</strong> $900 for a team of 4.</p>\n<p><strong>Sponsorship opportunities available.</strong> Email <a href=\"mailto:scott.elkow@efbts.ca\">scott.elkow@efbts.ca</a> for more info.</p>",
-		'meta' => array(
-			'efbts_event_date' => '2027-06-18',
-			'efbts_event_time' => 'Noon registration, 1 pm shotgun start',
-			'efbts_event_place' => 'Red Tail Landing Golf Club, 435 Airport Perimeter Rd #7, Edmonton International Airport, AB T9E 0V4',
-			'efbts_event_summary' => '18 holes, a 4-person Texas scramble, dinner and live and silent auctions. $900 for a team of 4.',
-			'efbts_event_link_url' => 'mailto:scott.elkow@efbts.ca?subject=Golf%20Classic%20registration',
-			'efbts_event_link_label' => 'Register or sponsor by email',
-			'efbts_event_link2_url' => $zeffy_donate,
-			'efbts_event_link2_label' => 'Donate',
-			'_thumbnail_id' => $media['golf-classic-poster'] ?? 0,
-		),
-	),
-	array(
-		'slug' => 'turn-up-the-heat-calendar', 'title' => 'Turn Up The Heat Calendar', 'order' => 3,
-		'content' => "<p><strong>Calendars are out now!</strong> The calendar supports the Edmonton Firefighters Burn Treatment Society.</p>\n<p>If you have an order of 5 or more, please contact <a href=\"mailto:calendar@efbts.ca\">calendar@efbts.ca</a> directly to get a discount on shipping. For all other orders, use the checkout link below.</p>\n<h3>Fire Engine ABC's for Junior Fire Fighters</h3>\n<p>Looking for a great stocking stuffer for the little up-and-coming firefighter in your life? Check out this children's book created by a local Edmonton firefighter. Go through your ABC's while going through all the tools a firefighter needs. Books are $10.00 each and 100% of the proceeds go to help support EFBTS.</p>\n<p>Live in the Edmonton area and want to save on shipping? Email <a href=\"mailto:calendar@efbts.ca\">calendar@efbts.ca</a> to order a copy for local pick-up. Book orders can be combined with calendar orders.</p>",
-		'meta' => array(
-			'efbts_event_date_note' => 'On sale now',
-			'efbts_event_place' => 'Online, with shipping or local pick-up in Edmonton',
-			'efbts_event_summary' => 'The Turn Up The Heat Calendar is out now. Every calendar supports the society.',
-			'efbts_event_link_url' => 'https://www.zeffy.com/en-CA/ticketing/2027-turn-up-the-heat-calendar',
-			'efbts_event_link_label' => 'Buy a calendar',
-			'efbts_event_link2_url' => 'mailto:calendar@efbts.ca',
-			'efbts_event_link2_label' => 'Order 5+ or the ABC book',
-			'_thumbnail_id' => $media['turn-up-the-heat-calendar'] ?? 0,
-		),
-	),
-	array(
-		'slug' => 'center-high-fire-truck-pull', 'title' => 'Center High Fire Truck Pull', 'order' => 4,
-		'content' => "<p>The Center High Fire Truck Pull is a fun event that raises money for the burn treatment society. Teams of students compete to see who can pull the fire truck the fastest.</p>\n<p>Centre High partners with EFBTS for the annual truck pull, with a share of the proceeds from this engaging, fun event going to EFBTS. Click the button below to donate to the truck pull event.</p>",
-		'meta' => array(
-			'efbts_event_date_note' => 'Date to be announced',
-			'efbts_event_place' => 'Centre High Campus, Edmonton',
-			'efbts_event_summary' => 'Teams of students compete to see who can pull a fire truck the fastest.',
-			'efbts_event_link_url' => 'https://www.zeffy.com/en-CA/peer-to-peer/efbts-truck-pull',
-			'efbts_event_link_label' => 'Donate to the truck pull',
-			'_thumbnail_id' => $media['edmonton-pumpers'] ?? 0,
-		),
-	),
+	array( 'gala', 'Turn Up the Heat Gala', 1, array(
+		'date' => '2027-04-24', 'kind' => 'Upcoming', 'venue' => 'Fantasyland Hotel, West Edmonton Mall',
+		'summary' => 'An evening with Edmonton firefighters, burn survivors, and their families. Tables of ten, a plated dinner, and entertainment from the calendar crew.',
+		'details' => "Cocktail hour 5:00–6:00 p.m., dinner at 6:30 p.m.\nLive entertainment from the 2027 Turn Up the Heat calendar participants.\nRaffle and 50/50. Tickets are scheduled to go on sale February 1, 2027.\nProceeds support burn camp, treatment, research, and recovery.",
+		'btn1_label' => 'VOTE', 'btn1_url' => '/vote/', 'btn1_style' => 'navy',
+		'btn2_label' => 'Tickets', 'btn2_url' => 'https://www.zeffy.com/en-CA/ticketing/efbts-gala', 'btn2_style' => 'ember',
+		'btn3_label' => 'gala@efbts.ca', 'btn3_url' => 'gala@efbts.ca', 'btn3_style' => 'line',
+		'anchor' => 'gala', 'on_home' => '1', 'fit' => 'contain',
+	), 'photos/pages/gala-2027.jpg', '2027 Turn Up the Heat Gala, April 24' ),
+	array( 'golf', 'Edmonton Firefighters Golf Classic', 2, array(
+		'date' => '2027-06-18', 'kind' => 'Upcoming', 'venue' => 'Red Tail Landing Golf and Country Club',
+		'summary' => 'A Texas scramble at Red Tail Landing, near the airport, with auctions after the round. Teams of four.',
+		'details' => "Noon registration. Shotgun start at 1:00 p.m. Four-person Texas scramble.\nRegistration is $900 for a team of four.\nIncludes 18 holes and a power cart, contests, breakfast, and a prime-rib lunch buffet. Food and drink are supplied through the round.\nBuffet dinner, entertainment, and live and silent auctions follow play.\nSponsorships are open. The course is at 435 Airport Perimeter Rd #7, Edmonton International Airport.",
+		'btn1_label' => 'scott.elkow@efbts.ca', 'btn1_url' => 'scott.elkow@efbts.ca', 'btn1_style' => 'line',
+		'anchor' => 'golf', 'on_home' => '1', 'fit' => 'contain',
+	), 'photos/pages/golf-2027.jpg', '2027 Edmonton Firefighters Golf Classic, June 18' ),
+	array( 'calendar', 'Turn Up the Heat Calendar', 3, array(
+		'when' => 'On sale through the year', 'kind' => 'Ongoing', 'venue' => 'Pickup, in person, or shipped',
+		'summary' => 'The calendar is one of the society’s steadiest fundraisers. Every copy supports care on the unit and camp for children.',
+		'details' => "Orders of five or more: email calendar@efbts.ca for a shipping discount.\nShipping is available on smaller orders for a fee.\nSay on the order form whether you will pick up, or bought in person.",
+		'btn1_label' => 'Order', 'btn1_url' => 'https://www.zeffy.com/en-CA/ticketing/2027-turn-up-the-heat-calendar', 'btn1_style' => 'ember',
+		'btn2_label' => 'calendar@efbts.ca', 'btn2_url' => 'calendar@efbts.ca', 'btn2_style' => 'line',
+		'anchor' => 'calendar', 'fit' => 'contain',
+	), 'photos/pages/calendar-cover.png', '2026 Turn Up the Heat calendar' ),
+	array( 'truck-pull', 'Center High Truck Pull', 4, array(
+		'when' => 'Seasonal school fundraiser', 'kind' => 'Community', 'venue' => 'With Centre High students',
+		'summary' => 'Student teams compete to pull a fire truck. It is loud, a little ridiculous, and it raises money for burn care.',
+		'details' => "The pull is a partnership with students, not a ticketed gala.\nSupporters can give to the truck-pull campaign even if they are not on a team.",
+		'btn1_label' => 'Give to the truck pull', 'btn1_url' => 'https://www.zeffy.com/en-CA/peer-to-peer/efbts-truck-pull', 'btn1_style' => 'ember',
+		'anchor' => 'pull', 'fit' => 'contain',
+	), 'photos/pages/truck-pull.png', 'Centre High students pulling an Edmonton fire engine' ),
 );
 foreach ( $events as $e ) {
-	efbts_seed_post( array( 'post_type' => 'efbts_event', 'post_name' => $e['slug'], 'post_title' => $e['title'], 'post_content' => $e['content'], 'menu_order' => $e['order'] ), $e['meta'] );
+	$id = efbts_seed_post( array( 'post_type' => 'efbts_event', 'post_name' => $e[0], 'post_title' => $e[1], 'menu_order' => $e[2] ), $e[3], $e[4] );
+	efbts_seed_alt( get_post_thumbnail_id( $id ), $e[5] );
 }
 
-/* ---------- 7. Sponsors (order and partner links as used on efbts.ca) ---------- */
+/* ---------- 6. Sponsors (prototype order, names and links) ---------- */
 $sponsors = array(
-	array( 'University Hospital Foundation', 'sponsor-university-hospital-foundation', 'https://www.universityhospitalfoundation.ab.ca/', 'Advancing the health of Albertans by connecting generosity to support innovation and excellence at the U of A Hospital, Edmonton Clinic and Mazankowski Alberta Heart Institute.' ),
-	array( 'Shell Scotford', 'sponsor-shell-scotford', 'https://www.shell.ca/en_ca/about-us/projects-and-sites/scotford.html', 'Thank you to Shell Scotford for your amazing support and $52,000 donation through your Goal Zero Program in 2021!' ),
-	array( 'Valleyview Fire Department', 'sponsor-valleyview-fire-department', '', 'Valleyview Fire Department has supported EFBTS since 1984 and, to commemorate 40 years of commitment and dedication, donated $40,000.' ),
-	array( 'Double Diamond Electronics', 'sponsor-double-diamond', 'https://doublediamondltd.com/', 'Double Diamond Electronics supports the Edmonton Firefighter Burn Treatment Society.' ),
-	array( 'Wolfe Pack Warriors', 'sponsor-wolfe-pack-warriors', 'https://www.wolfepackwarriors.com/', 'In 2024 they donated $20,000 to AFFBC, and featured EFBTS on their Give, Amplify, Connect podcast.' ),
-	array( 'Edmonton Fire Department Retirees', 'sponsor-edmonton-fire-retirees', 'https://www.edmontonfirefighters.com/Retirees', 'Thank you to our retirees who continue to support EFBTS.' ),
-	array( 'Easter Seals Camp Horizon', 'sponsor-easter-seals-camp-horizon', 'https://easterseals.ab.ca/camp-horizon/', 'Thank you to Easter Seals for being the host camp location for the Alberta Firefighters Burn Camp for Children and supporting EFBTS.' ),
-	array( 'West Edmonton Mall', 'sponsor-west-edmonton-mall', 'https://www.wem.ca', 'Thank you to West Edmonton Mall for your continued support for our Turn Up the Heat Calendar events.' ),
-	array( 'ATCO Electric', 'sponsor-atco-electric', 'https://www.atco.com/en-ca/for-home/electricity.html', 'ATCO has been one of our longest and most committed sponsors. We could not do the work we do without them.' ),
-	array( 'ECECAF', 'sponsor-ececaf', 'https://ececaf.ca/', 'The Edmonton Civic Employees Charitable Assistance Fund has sponsored over $700,000 to date, supporting education, upgrades to the burn unit and the burn research lab.' ),
-	array( 'Empire Iron Works', 'sponsor-empire-iron-works', 'http://www.empireiron.com/', 'Every year Empire Iron Works Ltd. hosts a golf tournament for clients, vendors and employees, raising funds for a charity in our community.' ),
-	array( 'SYC Brewing Co.', 'sponsor-syc-brewing', '', 'SYC Brewing Co. collaborated with firefighters from Station No. 23 to create the No. 23 brew. 100% of proceeds from sales went to EFBTS.' ),
-	array( 'Centre High', 'sponsor-centre-high', '', 'Centre High partners with EFBTS for the annual Centre High Truck Pull, with a share of proceeds going to EFBTS.' ),
-	array( 'Johnson Insurance', 'sponsor-johnson-insurance', '', 'Thank you to Johnson Insurance for donating $10,000 to EFBTS in 2022 and helping support our annual golf tournament.' ),
-	array( 'Oil City Mechanical', 'sponsor-oil-city-mechanical', '', 'Oil City Mechanical supports EFBTS by running fundraising campaigns that donate $100 from each furnace/AC installation.' ),
-	array( 'PetSmart Charities', 'sponsor-petsmart-charities', '', 'PetSmart participates in our Stuff-A-Truck event by donating plush toys for children admitted to the burn unit or seen in our Acute Burn Clinic.' ),
-	array( 'CDI College', 'sponsor-cdi-college', 'https://www.cdicollege.ca/alberta/connect/news/cdi-college-raises-12-600-for-the-edmonton-firefighters-burn-treatment-society-at-5th-annual-charity-massage-a-thon/', 'CDI College raised more than $12,600 for the Edmonton Firefighters Burn Treatment Society.' ),
+	array( 'uhf.png', 'University Hospital Foundation', 'https://www.universityhospitalfoundation.ab.ca/' ),
+	array( 'easter.png', 'Easter Seals', 'https://easterseals.ab.ca/camp-horizon/' ),
+	array( 'vvfd.png', 'Valleyview Fire Department', '' ),
+	array( 'ececaf.png', 'ECECAF', 'https://ececaf.ca/' ),
+	array( 'centre.png', 'Centre High', '' ),
+	array( 'shell.png', 'Shell Scotford', 'https://www.shell.ca/en_ca/about-us/projects-and-sites/scotford.html' ),
+	array( 'oilcity.png', 'Oil City Mechanical', '' ),
+	array( 'syc.png', 'SYC Brewing Co.', '' ),
+	array( 'petsmart.png', 'PetSmart Charities', '' ),
+	array( 'retirees.png', 'Edmonton Fire Department Retirees', 'https://www.edmontonfirefighters.com/Retirees' ),
+	array( 'wolfe.jpeg', 'Wolfe Pack Warriors', 'https://www.wolfepackwarriors.com/' ),
+	array( 'dd.png', 'Double Diamond Electronics', 'https://doublediamondltd.com/' ),
+	array( 'angus-watt.png', 'Angus Watt Advisory Group', '' ),
+	array( 'jiffy-lube.jpg', 'Jiffy Lube Leduc', '' ),
+	array( 'mortgage-connection.png', 'Mortgage Connection', '' ),
+	array( 'iaff-209.png', 'Edmonton Fire Fighters Union Local 209', '' ),
+	array( 'gs-construction.png', 'GS Construction', '' ),
+	array( 'cooperators.png', 'Co-operators', 'https://www.cooperators.ca/' ),
+	array( 'belairdirect.png', 'belairdirect', 'https://www.belairdirect.com/' ),
+	array( 'thescore-bet.jpg', 'theScore Bet', 'https://www.thescore.bet/' ),
+	array( 'lucere.png', 'Lucere', '' ),
+	array( 'buco.jpg', 'Buco Pizzeria + Vino', 'https://www.bucopizzeria.com/' ),
 );
 foreach ( $sponsors as $i => $s ) {
-	efbts_seed_post( array( 'post_type' => 'efbts_sponsor', 'post_name' => sanitize_title( $s[0] ), 'post_title' => $s[0], 'menu_order' => $i + 1 ),
-		array( 'efbts_sponsor_url' => $s[2], 'efbts_sponsor_note' => $s[3], '_thumbnail_id' => $media[ $s[1] ] ?? 0 ) );
+	$id = efbts_seed_post( array( 'post_type' => 'efbts_sponsor', 'post_name' => sanitize_title( pathinfo( $s[0], PATHINFO_FILENAME ) ), 'post_title' => $s[1], 'menu_order' => $i + 1 ), $s[2] ? array( 'url' => $s[2] ) : array(), 'photos/sponsors/' . $s[0] );
+	if ( ! $s[2] ) delete_post_meta( $id, '_efbts_url' );
+	efbts_seed_alt( get_post_thumbnail_id( $id ), $s[1] );
 }
 
-/* ---------- 8. Stats (figures published on efbts.ca) ---------- */
-$stats = array(
-	array( '$13M', 'close to $13 million donated to the University Hospital Foundation since 1977, including gifts-in-kind' ),
-	array( '10,000+', 'kids and adults treated in Western and Northern Canada' ),
-	array( '$2.5M+', 'donated over the last 10 years to the Firefighters’ Burn Treatment Unit' ),
-	array( '$100,000', 'raised in 2024 for a new LDI scanner' ),
+/* ---------- 7. Milestones ---------- */
+$milestones = array(
+	array( '1977', 'Founded by a small group of firefighters that saw a need for a burn unit in Edmonton.' ),
+	array( '1977–1983', 'Magic Show. Final total raised $2,975,000.00.' ),
+	array( '1982', 'An 11-bed unit opens at the University of Alberta Hospital. Dedicated name: Firefighters Burn Treatment Unit.' ),
+	array( '1984', 'Valleyview Fire Department begins a support that is still going, including a $40,000 gift marking 40 years.' ),
+	array( '1987', 'Hosted the first Alberta Burn Camp.' ),
+	array( '2008', 'Alberta Firefighters\' Burn Camp found a new home at Easter Seals Camp Horizon.' ),
+	array( '2009', 'Became a member of the International Association of Burn Camps.' ),
+	array( '2010', 'Recipients of the John A. Moncrief Award, American Burn Foundation.' ),
+	array( '2012', 'Expanded the society with the appointment of Strathcona County Firefighters.' ),
+	array( '2013', 'Four active members honoured with the Queen\'s Diamond Jubilee Medal.' ),
+	array( '2024', 'Donors and sponsors fund a $100,000 Laser Doppler Imaging scanner for the unit.' ),
 );
-foreach ( $stats as $i => $s ) {
-	efbts_seed_post( array( 'post_type' => 'efbts_stat', 'post_name' => 'stat-' . ( $i + 1 ), 'post_title' => $s[0], 'menu_order' => $i + 1 ), array( 'efbts_stat_label' => $s[1] ) );
+foreach ( $milestones as $i => $m ) {
+	efbts_seed_post( array( 'post_type' => 'efbts_milestone', 'post_name' => 'milestone-' . sanitize_title( $m[0] ), 'post_title' => $m[0], 'menu_order' => $i + 1 ), array( 'text' => $m[1] ) );
 }
 
-/* ---------- 9. History timeline (from efbts.ca) ---------- */
-$timeline = array(
-	array( '1977', 'Founded by a small group of firefighters who saw a need for a burn unit in Edmonton', '' ),
-	array( '1977–1983', 'Magic Show fundraising raises a final total of $2,975,000', '' ),
-	array( '1982', '11-bed unit opens at the University of Alberta Hospital, named the “Firefighters Burn Treatment Unit”', '' ),
-	array( '1987', 'Hosted the first Alberta Burn Camp', '' ),
-	array( '2008', 'Alberta Firefighters’ Burn Camp finds a new home at Easter Seals Camp Horizon', '' ),
-	array( '2009', 'Became a member of the International Association of Burn Camps', '' ),
-	array( '2010', 'Recipients of the John A. Moncrief Award, American Burn Foundation', '' ),
-	array( '2012', 'Expanded the society with the appointment of Strathcona County Firefighters', '' ),
-	array( '2013', 'Four active members honoured with the Queen’s Diamond Jubilee Medal', '' ),
-	array( '2020', 'Began funding the Compassionate Cart on the burn unit', 'Snacks and drinks so families can stay at the bedside of a loved one receiving end-of-life care.' ),
-	array( '2024', 'Purchased a new LDI scanner for the burn unit', 'Thanks to donors and sponsors, the society reached its $100,000 goal.' ),
-);
-foreach ( $timeline as $i => $t ) {
-	efbts_seed_post( array( 'post_type' => 'efbts_timeline', 'post_name' => 'timeline-' . ( $i + 1 ), 'post_title' => $t[1], 'menu_order' => $i + 1 ), array( 'efbts_timeline_year' => $t[0], 'efbts_timeline_detail' => $t[2] ) );
+/* ---------- 8. News (prototype summaries; bodies from facts on efbts.ca and the prototype) ---------- */
+$topics = array();
+foreach ( array( 'Care', 'Events', 'Community' ) as $t ) {
+	$term = term_exists( $t, 'efbts_news_topic' );
+	if ( ! $term ) $term = wp_insert_term( $t, 'efbts_news_topic' );
+	$topics[ $t ] = is_array( $term ) ? (int) $term['term_id'] : (int) $term;
 }
-
-/* ---------- 10. Gala ballot participants (placeholders; efbts.ca does not list them) ---------- */
-for ( $i = 1; $i <= 20; $i++ ) {
-	efbts_seed_post( array( 'post_type' => 'efbts_participant', 'post_name' => 'participant-' . $i, 'post_title' => 'Participant ' . $i, 'menu_order' => $i ), array( 'efbts_participant_note' => 'Placeholder name' ) );
-}
-if ( ! get_option( 'efbts_ballot' ) ) {
-	update_option( 'efbts_ballot', efbts_ballot_settings() );
-}
-
-/* ---------- 11. News posts (facts from efbts.ca) ---------- */
+function efbts_p( $t ) { return "<!-- wp:paragraph -->\n<p>" . $t . "</p>\n<!-- /wp:paragraph -->\n\n"; }
+function efbts_more( $label, $url ) { return "<!-- wp:buttons {\"className\":\"mt-6\"} -->\n<div class=\"wp-block-buttons mt-6\"><!-- wp:button {\"className\":\"is-style-navy\"} -->\n<div class=\"wp-block-button is-style-navy\"><a class=\"wp-block-button__link wp-element-button\" href=\"" . $url . "\">" . $label . "</a></div>\n<!-- /wp:button --></div>\n<!-- /wp:buttons -->\n"; }
 $news = array(
-	array( 'thank-you-new-ldi-scanner', 'Thank you! EFBTS purchased a new LDI scanner', 'ldi-scanner',
-		"<!-- wp:paragraph -->\n<p>Through the hard work of fundraising and many great sponsors, EFBTS was able to purchase a new LDI machine to improve the treatment of burn survivors on the Edmonton Firefighters Burn Treatment Unit at the University of Alberta Hospital.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>An LDI machine is used to help support the clinical diagnosis of the depth of a burn injury. This critical piece of equipment can help diagnose the blood flow in a burn wound and the likelihood of a burn healing on its own or the need for surgical intervention.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Thank you to everyone who supported and helped us reach our goal of raising $100,000 for this project. Stay tuned for our next fundraising initiative.</p>\n<!-- /wp:paragraph -->" ),
-	array( 'turn-up-the-heat-calendars-out-now', 'Turn Up The Heat Calendars are out now', 'turn-up-the-heat-calendar',
-		"<!-- wp:paragraph -->\n<p>Calendars are out now! The Turn Up The Heat Calendar supports the Edmonton Firefighters Burn Treatment Society.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>If you have an order of 5 or more, please contact <a href=\"mailto:calendar@efbts.ca\">calendar@efbts.ca</a> directly to get a discount on shipping. For all other orders, <a href=\"https://www.zeffy.com/en-CA/ticketing/2027-turn-up-the-heat-calendar\">buy your calendar on Zeffy</a>.</p>\n<!-- /wp:paragraph -->" ),
-	array( 'cdi-college-raises-12600', 'CDI College raised more than $12,600 for EFBTS', '',
-		"<!-- wp:paragraph -->\n<p>CDI College raised more than $12,600 for the Edmonton Firefighters Burn Treatment Society at its 5th annual charity massage-a-thon. Thank you to everyone at CDI College.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p><a href=\"https://www.cdicollege.ca/alberta/connect/news/cdi-college-raises-12-600-for-the-edmonton-firefighters-burn-treatment-society-at-5th-annual-charity-massage-a-thon/\">Read CDI College's story</a></p>\n<!-- /wp:paragraph -->" ),
+	array( '2027-gala-date', 'The 2027 Turn Up the Heat Gala is set for April 24', 'Events', 'November 2026', '2026-11-02 09:00:00',
+		'Fantasyland Hotel hosts the next gala. Tickets are planned to open February 1, 2027, with tables of ten.',
+		efbts_p( 'The 2027 Turn Up the Heat Gala is on Saturday, April 24, 2027, at the Fantasyland Hotel in West Edmonton Mall.' )
+		. efbts_p( 'Cocktail hour runs from 5:00 to 6:00 p.m., with dinner at 6:30 p.m. Tables are for ten, and the evening includes live entertainment from the 2027 Turn Up the Heat calendar participants, a raffle and a 50/50.' )
+		. efbts_p( 'Tickets are scheduled to go on sale February 1, 2027. Proceeds support burn camp, treatment, research, and recovery. Questions go to <a href="mailto:gala@efbts.ca">gala@efbts.ca</a>.' )
+		. efbts_more( 'Gala details', '/events/#gala' ),
+		'photos/pages/gala-2027.jpg', 'contain', '2027 Turn Up the Heat Gala poster' ),
+	array( 'calendar-fundraiser', 'The Turn Up the Heat calendar, and where the money goes', 'Events', '2026 season', '2026-01-15 09:00:00',
+		'Calendars remain the most everyday way to support the unit, the camp, and equipment like the LDI scanner.',
+		efbts_p( 'The Turn Up the Heat calendar is one of the society’s steadiest fundraisers. Every copy supports care on the Firefighters Burn Treatment Unit and camp for children.' )
+		. efbts_p( 'Calendars can be picked up, bought in person, or shipped. Orders of five or more can email <a href="mailto:calendar@efbts.ca">calendar@efbts.ca</a> for a shipping discount; smaller orders can be shipped for a fee.' )
+		. efbts_more( 'Order the calendar', '/calendar/' ),
+		'photos/pages/calendar-cover.png', 'contain', '2026 Turn Up the Heat calendar' ),
+	array( 'ldi-scanner-in-use', 'The new LDI scanner is at work on the burn unit', 'Care', 'November 2025', '2025-11-03 09:00:00',
+		'Society members visited the University of Alberta Hospital to see the Laser Doppler Imaging scanner their donors paid for.',
+		efbts_p( 'Society members visited the University of Alberta Hospital to see the Laser Doppler Imaging (LDI) scanner their donors paid for.' )
+		. efbts_p( 'An LDI machine helps support the clinical diagnosis of the depth of a burn injury. It reads the blood flow in a burn wound and helps the team judge whether a burn is likely to heal on its own or needs surgery.' )
+		. efbts_more( 'What donations buy', '/support/' ),
+		'', '', '' ),
+	array( 'valleyview-forty-years', 'Valleyview Fire Department marks four decades beside EFBTS', 'Community', '2024', '2024-09-03 09:00:00',
+		'A department that has supported the society since 1984 marked the anniversary with a $40,000 gift.',
+		efbts_p( 'Valleyview Fire Department has supported the Edmonton Firefighters Burn Treatment Society since 1984.' )
+		. efbts_p( 'To mark 40 years of that support, the department made a $40,000 gift to the society. Thank you, Valleyview.' )
+		. efbts_more( 'Our sponsors', '/about/' ),
+		'photos/real/pumpers.jpg', 'cover', 'Edmonton Fire Rescue pumpers at a society event' ),
+	array( 'ldi-goal-reached', '2024: the $100,000 scanner goal is met', 'Care', '2024', '2024-03-04 09:00:00',
+		'Fundraising and sponsors closed the campaign for a new Laser Doppler Imaging machine on the burn unit.',
+		efbts_p( 'Through hard work fundraising and many great sponsors, the society reached its goal of raising $100,000 for a new Laser Doppler Imaging (LDI) machine for the Edmonton Firefighters Burn Treatment Unit at the University of Alberta Hospital.' )
+		. efbts_p( 'The LDI helps diagnose the blood flow in a burn wound and the likelihood of a burn healing on its own, or the need for surgical intervention.' )
+		. efbts_p( 'Thank you to everyone who supported and helped reach the goal.' )
+		. efbts_more( 'What donations buy', '/support/' ),
+		'', '', '' ),
 );
-$t = time() - 3 * DAY_IN_SECONDS;
-foreach ( $news as $i => $n ) {
-	efbts_seed_post( array( 'post_type' => 'post', 'post_name' => $n[0], 'post_title' => $n[1], 'post_content' => $n[3], 'post_date' => wp_date( 'Y-m-d H:i:s', $t + $i * DAY_IN_SECONDS ) ),
-		array( '_thumbnail_id' => $n[2] ? ( $media[ $n[2] ] ?? 0 ) : 0 ) );
+foreach ( $news as $n ) {
+	$id = efbts_seed_post( array( 'post_type' => 'efbts_news', 'post_name' => $n[0], 'post_title' => $n[1], 'post_date' => $n[4], 'post_excerpt' => $n[5], 'post_content' => $n[6] ), array_filter( array( 'date_label' => $n[3], 'fit' => $n[8] ) ), $n[7] );
+	wp_set_object_terms( $id, array( $topics[ $n[2] ] ), 'efbts_news_topic' );
+	if ( $n[7] ) efbts_seed_alt( get_post_thumbnail_id( $id ), $n[9] );
 }
+
+/* ---------- 9. Menus ---------- */
+function efbts_seed_menu( $name, $location, $items ) {
+	$menu = wp_get_nav_menu_object( $name );
+	$mid  = $menu ? $menu->term_id : wp_create_nav_menu( $name );
+	foreach ( (array) wp_get_nav_menu_items( $mid ) as $old ) wp_delete_post( $old->ID, true );
+	foreach ( $items as $i => $it ) {
+		$args = array( 'menu-item-title' => $it[0], 'menu-item-status' => 'publish', 'menu-item-position' => $i + 1 );
+		if ( is_int( $it[1] ) ) { $args['menu-item-type'] = 'post_type'; $args['menu-item-object'] = 'page'; $args['menu-item-object-id'] = $it[1]; }
+		else { $args['menu-item-type'] = 'custom'; $args['menu-item-url'] = $it[1]; }
+		wp_update_nav_menu_item( $mid, 0, $args );
+	}
+	$locs = get_theme_mod( 'nav_menu_locations', array() );
+	$locs[ $location ] = $mid;
+	set_theme_mod( 'nav_menu_locations', $locs );
+}
+efbts_seed_menu( 'Main menu', 'primary', array(
+	array( 'Events', $page_ids['events'] ), array( 'Camp', $page_ids['camp'] ), array( 'Calendar', $page_ids['calendar'] ),
+	array( 'Support', $page_ids['support'] ), array( 'Survivors', $page_ids['survivors'] ), array( 'Burn Week', $page_ids['burn-week'] ),
+	array( 'Contact', $page_ids['contact'] ),
+) );
+efbts_seed_menu( 'Footer links', 'footer', array(
+	array( 'Facebook', 'https://www.facebook.com/burntreatment' ), array( 'Instagram', 'https://www.instagram.com/efbts.ca/' ),
+	array( 'Team office', $page_ids['team-office'] ), array( 'Privacy Statement', $page_ids['privacy'] ), array( 'Terms of Use', $page_ids['terms'] ),
+) );
 
 flush_rewrite_rules( false );
-efbts_seed_log( 'EFBTS seed complete.' );
+efbts_seed_log( 'EFBTS v2 seed complete.' );
